@@ -16,6 +16,10 @@ export interface LayerNode {
     oid: string | null;
     textContent: string;
     tagName: string;
+    className?: string | null;
+    id?: string | null;
+    role?: string | null;
+    ariaLabel?: string | null;
     isVisible: boolean;
     dynamicType: DynamicType | null;
     coreElementType: CoreElementType | null;

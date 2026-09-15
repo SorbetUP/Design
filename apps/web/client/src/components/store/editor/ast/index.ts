@@ -194,6 +194,7 @@ export class AstManager {
             console.error('Failed to updateElementInstanceId: Frame view not found');
             return;
         }
+        this.mappings.setElementInstance(frameId, domId, instanceId, component);
         frameData.view.updateElementInstance(domId, instanceId, component);
     }
 

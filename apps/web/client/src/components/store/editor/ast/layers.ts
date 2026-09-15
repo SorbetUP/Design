@@ -68,6 +68,25 @@ export class LayersManager {
         return this.getMapping(frameId)?.get(domId);
     }
 
+    setElementInstance(frameId: string, domId: string, instanceId: string, component: string) {
+        const metadata = this.getMetadata(frameId);
+        const node = metadata?.domIdToLayerNode.get(domId);
+        if (!metadata || !node) {
+            return;
+        }
+
+        const updatedNode: LayerNode = {
+            ...node,
+            instanceId,
+            component,
+        };
+        metadata.domIdToLayerNode.set(domId, updatedNode);
+
+        if (metadata.rootNode.domId === domId) {
+            metadata.rootNode = updatedNode;
+        }
+    }
+
     remove(frameId: string) {
         this.frameIdToLayerMetadata.delete(frameId);
     }

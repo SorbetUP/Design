@@ -1,18 +1,23 @@
 import { useEditorEngine } from '@/components/store/editor';
 import type { LayerNode } from '@onlook/models/element';
+import { Icons } from '@onlook/ui/icons';
 import { observer } from 'mobx-react-lite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type NodeApi, Tree, type TreeApi } from 'react-arborist';
 import useResizeObserver from 'use-resize-observer';
 import { RightClickMenu } from '../../../right-click-menu';
+import { ComponentsView, useComponentGroups } from './components-view';
 import { TreeNode } from './tree/tree-node';
 import { TreeRow } from './tree/tree-row';
 
 export const LayersTab = observer(() => {
     const treeRef = useRef<TreeApi<LayerNode>>(null);
     const editorEngine = useEditorEngine();
+    const [view, setView] = useState<'layers' | 'components'>('layers');
     const [treeHovered, setTreeHovered] = useState(false);
     const { ref, width, height } = useResizeObserver();
+    const layerRoots = editorEngine.ast.mappings.filteredLayers;
+    const componentGroups = useComponentGroups(layerRoots);
 
     useEffect(handleSelectChange, [
         editorEngine.elements.selected,
@@ -129,33 +134,62 @@ export const LayersTab = observer(() => {
     );
 
     return (
-        <div
-            ref={ref}
-            className="flex h-full w-full overflow-hidden text-xs text-active p-3"
-            onMouseOver={() => setTreeHovered(true)}
-            onMouseLeave={handleMouseLeaveTree}
-        >
-            <RightClickMenu>
-                <Tree
-                    idAccessor={(node) => node.domId}
-                    childrenAccessor={childrenAccessor}
-                    ref={treeRef}
-                    data={editorEngine.ast.mappings.filteredLayers}
-                    openByDefault={true}
-                    overscanCount={0}
-                    indent={8}
-                    padding={0}
-                    rowHeight={24}
-                    height={height ?? 300}
-                    width={width ?? 365}
-                    renderRow={(props: any) => <TreeRow {...props} />}
-                    onMove={handleDragEnd}
-                    disableDrop={disableDrop}
-                    className="overflow-auto"
+        <div className="flex h-full w-full flex-col overflow-hidden text-xs text-active">
+            <div className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2">
+                <button
+                    type="button"
+                    aria-pressed={view === 'layers'}
+                    className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-[11px] transition-colors ${view === 'layers' ? 'bg-background-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                    onClick={() => setView('layers')}
                 >
-                    {(props) => <TreeNode {...props} treeHovered={treeHovered} />}
-                </Tree>
-            </RightClickMenu>
+                    <Icons.Layers className="size-3.5" />
+                    Layers
+                </button>
+                <button
+                    type="button"
+                    aria-pressed={view === 'components'}
+                    className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md px-2 text-[11px] transition-colors ${view === 'components' ? 'bg-purple-500/15 text-purple-200' : 'text-muted-foreground hover:text-foreground'}`}
+                    onClick={() => setView('components')}
+                >
+                    <Icons.Component className="size-3.5" />
+                    Components
+                </button>
+            </div>
+            {view === 'components' ? (
+                <div className="min-h-0 flex-1 p-3">
+                    <ComponentsView groups={componentGroups} />
+                </div>
+            ) : (
+                <div
+                    id="layer-tab-id"
+                    ref={ref}
+                    className="min-h-0 flex-1 overflow-hidden p-3"
+                    onMouseOver={() => setTreeHovered(true)}
+                    onMouseLeave={handleMouseLeaveTree}
+                >
+                    <RightClickMenu>
+                        <Tree
+                            idAccessor={(node) => node.domId}
+                            childrenAccessor={childrenAccessor}
+                            ref={treeRef}
+                            data={layerRoots}
+                            openByDefault={true}
+                            overscanCount={0}
+                            indent={8}
+                            padding={0}
+                            rowHeight={24}
+                            height={height ?? 300}
+                            width={width ?? 365}
+                            renderRow={(props: any) => <TreeRow {...props} />}
+                            onMove={handleDragEnd}
+                            disableDrop={disableDrop}
+                            className="overflow-auto"
+                        >
+                            {(props) => <TreeNode {...props} treeHovered={treeHovered} />}
+                        </Tree>
+                    </RightClickMenu>
+                </div>
+            )}
         </div>
     );
 });
