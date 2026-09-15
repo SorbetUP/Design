@@ -1,6 +1,8 @@
 import { env } from '@/env';
 import { createTRPCRouter, protectedProcedure } from '@/server/api/trpc';
 import { trackEvent } from '@/utils/analytics/server';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
+import { createLocalProject, getLocalProject, listLocalProjects, updateLocalProject } from '@/server/local-project-store';
 import { TRPCError } from '@trpc/server';
 import FirecrawlApp from '@mendable/firecrawl-js';
 import { initModel } from '@onlook/ai';
@@ -44,6 +46,9 @@ export const projectRouter = createTRPCRouter({
     hasAccess: protectedProcedure
         .input(z.object({ projectId: z.string() }))
         .query(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return !!getLocalProject(input.projectId, ctx.user.id);
+            }
             const user = ctx.user;
             const project = await ctx.db.query.projects.findFirst({
                 where: eq(projects.id, input.projectId),
@@ -180,21 +185,35 @@ export const projectRouter = createTRPCRouter({
             excludeProjectId: z.string().optional(),
         }).optional())
         .query(async ({ ctx, input }) => {
-            const fetchedUserProjects = await ctx.db.query.userProjects.findMany({
-                where: input?.excludeProjectId ? and(
-                    eq(userProjects.userId, ctx.user.id),
-                    ne(userProjects.projectId, input.excludeProjectId),
-                ) : eq(userProjects.userId, ctx.user.id),
-                with: {
-                    project: true,
-                },
-                limit: input?.limit,
-            });
-            return fetchedUserProjects.map((userProject) => fromDbProject(userProject.project)).sort((a, b) => new Date(b.metadata.updatedAt).getTime() - new Date(a.metadata.updatedAt).getTime());
+            try {
+                const fetchedUserProjects = await ctx.db.query.userProjects.findMany({
+                    where: input?.excludeProjectId ? and(
+                        eq(userProjects.userId, ctx.user.id),
+                        ne(userProjects.projectId, input.excludeProjectId),
+                    ) : eq(userProjects.userId, ctx.user.id),
+                    with: {
+                        project: true,
+                    },
+                    limit: input?.limit,
+                });
+                return fetchedUserProjects.map((userProject) => fromDbProject(userProject.project)).sort((a, b) => new Date(b.metadata.updatedAt).getTime() - new Date(a.metadata.updatedAt).getTime());
+            } catch (error) {
+                if (!isLocalAuthBypassEnabled) {
+                    throw error;
+                }
+                console.warn('[local-auth] project.list is using local projects because the database is unavailable');
+                return listLocalProjects(ctx.user.id).map(fromDbProject);
+            }
         }),
     get: protectedProcedure
         .input(z.object({ projectId: z.string() }))
         .query(async ({ ctx, input }) => {
+            const localProject = isLocalAuthBypassEnabled
+                ? getLocalProject(input.projectId, ctx.user.id)
+                : null;
+            if (localProject) {
+                return fromDbProject(localProject.project);
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const project = await ctx.db.query.projects.findFirst({
                 where: eq(projects.id, input.projectId),
@@ -208,6 +227,16 @@ export const projectRouter = createTRPCRouter({
     getProjectWithCanvas: protectedProcedure
         .input(z.object({ projectId: z.string() }))
         .query(async ({ ctx, input }) => {
+            const localProject = isLocalAuthBypassEnabled
+                ? getLocalProject(input.projectId, ctx.user.id)
+                : null;
+            if (localProject) {
+                return {
+                    project: fromDbProject(localProject.project),
+                    userCanvas: fromDbCanvas(localProject.userCanvas),
+                    frames: [],
+                };
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const project = await ctx.db.query.projects.findFirst({
                 where: eq(projects.id, input.projectId),
@@ -248,6 +277,17 @@ export const projectRouter = createTRPCRouter({
                 .optional(),
         }))
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return createLocalProject({
+                    userId: ctx.user.id,
+                    name: input.project.name,
+                    description: input.project.description ?? null,
+                    tags: input.project.tags ?? [],
+                    sandboxId: input.sandboxId,
+                    sandboxUrl: input.sandboxUrl,
+                });
+            }
+
             return await ctx.db.transaction(async (tx) => {
                 // 1. Insert the new project
                 const [newProject] = await tx.insert(projects).values(input.project).returning();
@@ -376,6 +416,13 @@ export const projectRouter = createTRPCRouter({
             return projects.map((project) => fromDbProject(project.project));
         }),
     update: protectedProcedure.input(projectUpdateSchema).mutation(async ({ ctx, input }) => {
+        if (isLocalAuthBypassEnabled && input.id.startsWith('local-')) {
+            const updatedProject = updateLocalProject(input.id, ctx.user.id, input);
+            if (!updatedProject) {
+                throw new Error('Project not found');
+            }
+            return fromDbProject(updatedProject);
+        }
         await verifyProjectAccess(ctx.db, ctx.user.id, input.id);
         const [updatedProject] = await ctx.db.update(projects).set({
             ...input,

@@ -1,5 +1,6 @@
 import type { PageMetadata, PageNode } from '@onlook/models/pages';
 import { makeAutoObservable } from 'mobx';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import type { EditorEngine } from '../engine';
 import type { FrameData } from '../frames';
 import {
@@ -21,6 +22,38 @@ export class PagesManager {
     private groupedRoutes = '';
     private _isScanning = false;
 
+    private localPageStorageKey() {
+        return `onlook-local-pages:${this.editorEngine.projectId}`;
+    }
+
+    private defaultLocalPages(): PageNode[] {
+        return [{
+            id: `${this.editorEngine.projectId}:luna`,
+            path: '/luna',
+            name: 'Luna',
+            isActive: true,
+            isRoot: true,
+        }];
+    }
+
+    private loadLocalPages(): PageNode[] {
+        if (typeof window === 'undefined') return this.defaultLocalPages();
+        try {
+            const stored = window.localStorage.getItem(this.localPageStorageKey());
+            if (!stored) return this.defaultLocalPages();
+            const pages = JSON.parse(stored) as PageNode[];
+            return Array.isArray(pages) && pages.length > 0 ? pages : this.defaultLocalPages();
+        } catch {
+            return this.defaultLocalPages();
+        }
+    }
+
+    private saveLocalPages(pages: PageNode[]) {
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(this.localPageStorageKey(), JSON.stringify(pages));
+        }
+    }
+
     constructor(private editorEngine: EditorEngine) {
         makeAutoObservable(this);
     }
@@ -30,6 +63,10 @@ export class PagesManager {
     async scanPages() {
         try {
             if (this._isScanning) {
+                return;
+            }
+            if (isLocalAuthBypassEnabled) {
+                this.setPages(this.loadLocalPages());
                 return;
             }
             this._isScanning = true;
@@ -147,6 +184,18 @@ export class PagesManager {
             throw new Error('This page already exists');
         }
 
+        if (isLocalAuthBypassEnabled) {
+            const pages = [...this.loadLocalPages(), {
+                id: `${this.editorEngine.projectId}:${normalizedPath}`,
+                path: normalizedPath,
+                name: pageName,
+                isActive: false,
+            }];
+            this.saveLocalPages(pages);
+            this.setPages(pages);
+            return;
+        }
+
         try {
             await createPageInSandbox(this.editorEngine.activeSandbox, normalizedPath);
             await this.scanPages();
@@ -168,6 +217,17 @@ export class PagesManager {
             throw new Error('A page with this name already exists');
         }
 
+        if (isLocalAuthBypassEnabled) {
+            const pages = this.loadLocalPages().map((page) =>
+                page.path === oldPath
+                    ? { ...page, path: normalizeRoute(`/${newName}`), name: newName }
+                    : page,
+            );
+            this.saveLocalPages(pages);
+            this.setPages(pages);
+            return;
+        }
+
         try {
             await renamePageInSandbox(this.editorEngine.activeSandbox, oldPath, newName);
             await this.scanPages();
@@ -180,6 +240,23 @@ export class PagesManager {
     }
 
     public async duplicatePage(sourcePath: string, targetPath: string): Promise<void> {
+        if (isLocalAuthBypassEnabled) {
+            const source = this.loadLocalPages().find((page) => page.path === sourcePath);
+            const normalizedTarget = normalizeRoute(targetPath);
+            if (!source || doesRouteExist(this.pages, normalizedTarget)) {
+                throw new Error('This page already exists');
+            }
+            const pages = [...this.loadLocalPages(), {
+                ...source,
+                id: `${this.editorEngine.projectId}:${normalizedTarget}`,
+                path: normalizedTarget,
+                name: normalizedTarget.split('/').pop() || source.name,
+                isActive: false,
+            }];
+            this.saveLocalPages(pages);
+            this.setPages(pages);
+            return;
+        }
         try {
             await duplicatePageInSandbox(
                 this.editorEngine.activeSandbox,
@@ -201,6 +278,14 @@ export class PagesManager {
             throw new Error('Cannot delete root page');
         }
 
+        if (isLocalAuthBypassEnabled) {
+            const pages = this.loadLocalPages().filter((page) => page.path !== normalizedPath);
+            const nextPages = pages.length > 0 ? pages : this.defaultLocalPages();
+            this.saveLocalPages(nextPages);
+            this.setPages(nextPages);
+            return;
+        }
+
         try {
             await deletePageInSandbox(this.editorEngine.activeSandbox, normalizedPath, isDir);
             await this.scanPages();
@@ -215,6 +300,15 @@ export class PagesManager {
     public async updateMetadataPage(pagePath: string, metadata: PageMetadata) {
         if (!doesRouteExist(this.pages, pagePath)) {
             throw new Error('A page with this name does not exist');
+        }
+
+        if (isLocalAuthBypassEnabled) {
+            const pages = this.loadLocalPages().map((page) =>
+                page.path === pagePath ? { ...page, metadata } : page,
+            );
+            this.saveLocalPages(pages);
+            this.setPages(pages);
+            return;
         }
 
         try {
@@ -250,6 +344,18 @@ export class PagesManager {
             this.groupedRoutes = originalPath;
         } else {
             this.groupedRoutes = '';
+        }
+
+        if (isLocalAuthBypassEnabled) {
+            // The local Luna preview is the single rendered app. Preserve the
+            // selected route without navigating the iframe to an unavailable
+            // server route.
+            this.setActivePath(frameData.frame.id, originalPath);
+            this.setCurrentPath(originalPath);
+            if (addToHistory) {
+                this.editorEngine.frames.navigation.addToHistory(frameData.frame.id, originalPath);
+            }
+            return;
         }
 
         await this.editorEngine.frames.navigateToPath(frameData.frame.id, path, addToHistory);

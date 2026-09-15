@@ -1,6 +1,8 @@
 'use client';
 
 import { useEditorEngine } from '@/components/store/editor';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
+import { saveLocalChatMessages } from '@/utils/local-chat-storage';
 import { handleToolCall } from '@/components/tools';
 import { api } from '@/trpc/client';
 import { useChat as useAiChat } from '@ai-sdk/react';
@@ -71,6 +73,20 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
     useEffect(() => {
         editorEngine.chat.setIsStreaming(isStreaming);
     }, [editorEngine.chat, isStreaming]);
+
+    useEffect(() => {
+        if (!isLocalAuthBypassEnabled || messages.length === 0) {
+            return;
+        }
+
+        // Persist a small, debounced snapshot so a reload keeps the complete
+        // local conversation without writing to the database.
+        const timeout = window.setTimeout(() => {
+            void saveLocalChatMessages(conversationId, jsonClone(messages));
+        }, 250);
+
+        return () => window.clearTimeout(timeout);
+    }, [conversationId, messages]);
 
     // Store messages in a ref to avoid re-rendering sendMessage/editMessage
     const messagesRef = useRef(messages);
@@ -226,6 +242,10 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
             setFinishReason(null);
 
             const applyCommit = async () => {
+                if (isLocalAuthBypassEnabled) {
+                    return;
+                }
+
                 const lastUserMessage = messagesRef.current.findLast((m) => m.role === 'user');
 
                 if (!lastUserMessage) {

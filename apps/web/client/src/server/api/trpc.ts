@@ -8,6 +8,7 @@
  */
 
 import { createAdminClient } from '@/utils/supabase/admin';
+import { isLocalAuthBypassEnabled, LOCAL_AUTH_USER } from '@/utils/local-auth';
 import { createClient } from '@/utils/supabase/server';
 import { db } from '@onlook/db/src/client';
 import type { User } from '@supabase/supabase-js';
@@ -30,19 +31,28 @@ import { ZodError } from 'zod';
  */
 export const createTRPCContext = async (opts: { headers: Headers }) => {
     const supabase = await createClient();
+    if (isLocalAuthBypassEnabled) {
+        return {
+            db,
+            supabase,
+            user: LOCAL_AUTH_USER,
+            ...opts,
+        };
+    }
+
     const {
         data: { user },
         error,
     } = await supabase.auth.getUser();
 
-    if (error) {
+    if (error && !isLocalAuthBypassEnabled) {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: error.message });
     }
 
     return {
         db,
         supabase,
-        user,
+        user: user ?? (isLocalAuthBypassEnabled ? LOCAL_AUTH_USER : null),
         ...opts,
     };
 };
@@ -180,4 +190,3 @@ export const adminProcedure = t.procedure.use(timingMiddleware).use(({ ctx, next
         },
     });
 });
-

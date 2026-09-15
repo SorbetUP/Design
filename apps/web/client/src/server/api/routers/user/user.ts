@@ -1,4 +1,5 @@
 import { trackEvent } from '@/utils/analytics/server';
+import { isLocalAuthBypassEnabled, LOCAL_AUTH_USER } from '@/utils/local-auth';
 import { callUserWebhook } from '@/utils/n8n/webhook';
 import { authUsers, fromDbUser, userInsertSchema, users, type User } from '@onlook/db';
 import { extractNames } from '@onlook/utility';
@@ -11,9 +12,17 @@ import { userSettingsRouter } from './user-settings';
 export const userRouter = createTRPCRouter({
     get: protectedProcedure.query(async ({ ctx }) => {
         const authUser = ctx.user;
-        const user = await ctx.db.query.users.findFirst({
-            where: eq(users.id, authUser.id),
-        });
+        let user: typeof users.$inferSelect | undefined;
+        try {
+            user = await ctx.db.query.users.findFirst({
+                where: eq(users.id, authUser.id),
+            });
+        } catch (error) {
+            if (!isLocalAuthBypassEnabled) {
+                throw error;
+            }
+            console.warn('[local-auth] user.get is using the local user because the database is unavailable');
+        }
 
         const { displayName, firstName, lastName } = getUserName(authUser);
         const userData = user ? fromDbUser({
@@ -23,7 +32,18 @@ export const userRouter = createTRPCRouter({
             displayName: user.displayName ?? displayName,
             email: user.email ?? authUser.email,
             avatarUrl: user.avatarUrl ?? authUser.user_metadata.avatarUrl,
-        }) : null;
+        }) : isLocalAuthBypassEnabled ? {
+            id: LOCAL_AUTH_USER.id,
+            firstName: LOCAL_AUTH_USER.user_metadata.first_name ?? null,
+            lastName: LOCAL_AUTH_USER.user_metadata.last_name ?? null,
+            displayName: LOCAL_AUTH_USER.user_metadata.display_name ?? null,
+            email: LOCAL_AUTH_USER.email ?? null,
+            avatarUrl: LOCAL_AUTH_USER.user_metadata.avatar_url ?? null,
+            createdAt: new Date(LOCAL_AUTH_USER.created_at ?? 0),
+            updatedAt: new Date(LOCAL_AUTH_USER.updated_at ?? 0),
+            stripeCustomerId: null,
+            githubInstallationId: null,
+        } : null;
         return userData;
     }),
     getById: protectedProcedure.input(z.string()).query(async ({ ctx, input }) => {

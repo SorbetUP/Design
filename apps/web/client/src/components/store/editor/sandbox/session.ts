@@ -2,6 +2,7 @@ import { api } from '@/trpc/client';
 import { CodeProvider, createCodeProviderClient, type Provider } from '@onlook/code-provider';
 import type { Branch } from '@onlook/models';
 import { makeAutoObservable } from 'mobx';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import type { ErrorManager } from '../error';
 import { CLISessionImpl, CLISessionType, type CLISession, type TerminalSession } from './terminal';
 
@@ -72,7 +73,9 @@ export class SessionManager {
 
     async restartDevServer(): Promise<boolean> {
         if (!this.provider) {
-            console.error('No provider found in restartDevServer');
+            if (!isLocalAuthBypassEnabled) {
+                console.error('No provider found in restartDevServer');
+            }
             return false;
         }
         const { task } = await this.provider.getTask({
@@ -201,6 +204,14 @@ export class SessionManager {
         success: boolean;
         error: string | null;
     }> {
+        if (isLocalAuthBypassEnabled) {
+            return {
+                output: '',
+                success: false,
+                error: 'Shell commands are unavailable in local bypass mode',
+            };
+        }
+
         try {
             if (!this.provider) {
                 throw new Error('No provider found in runCommand');

@@ -8,6 +8,11 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
 import { verifyProjectAccess } from './helper';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
+import {
+    getLocalProjectSettings,
+    updateLocalProjectSettings,
+} from '@/server/local-project-store';
 
 export const settingsRouter = createTRPCRouter({
     get: protectedProcedure
@@ -17,6 +22,10 @@ export const settingsRouter = createTRPCRouter({
             }),
         )
         .query(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled && input.projectId.startsWith('local-')) {
+                const localSettings = getLocalProjectSettings(input.projectId, ctx.user.id);
+                return localSettings ? fromDbProjectSettings(localSettings) : null;
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const setting = await ctx.db.query.projectSettings.findFirst({
                 where: eq(projectSettings.projectId, input.projectId),
@@ -34,6 +43,17 @@ export const settingsRouter = createTRPCRouter({
             }),
         )
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled && input.projectId.startsWith('local-')) {
+                const localSettings = updateLocalProjectSettings(
+                    input.projectId,
+                    ctx.user.id,
+                    input.settings,
+                );
+                if (!localSettings) {
+                    throw new TRPCError({ code: 'NOT_FOUND', message: 'Project not found' });
+                }
+                return fromDbProjectSettings(localSettings);
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const [updatedSettings] = await ctx.db
                 .insert(projectSettings)
@@ -58,6 +78,9 @@ export const settingsRouter = createTRPCRouter({
             }),
         )
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled && input.projectId.startsWith('local-')) {
+                return true;
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             await ctx.db
                 .delete(projectSettings)

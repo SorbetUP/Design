@@ -1,17 +1,33 @@
 import { createDefaultUserSettings, fromDbUserSettings, userSettings, userSettingsUpdateSchema } from '@onlook/db';
 import { eq } from 'drizzle-orm';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 
 export const userSettingsRouter = createTRPCRouter({
     get: protectedProcedure.query(async ({ ctx }) => {
         const user = ctx.user;
-        const settings = await ctx.db.query.userSettings.findFirst({
-            where: eq(userSettings.userId, user.id),
-        });
-        return fromDbUserSettings(settings ?? createDefaultUserSettings(user.id));
+        try {
+            const settings = await ctx.db.query.userSettings.findFirst({
+                where: eq(userSettings.userId, user.id),
+            });
+            return fromDbUserSettings(settings ?? createDefaultUserSettings(user.id));
+        } catch (error) {
+            if (!isLocalAuthBypassEnabled) {
+                throw error;
+            }
+            return fromDbUserSettings(createDefaultUserSettings(user.id));
+        }
     }),
     upsert: protectedProcedure.input(userSettingsUpdateSchema).mutation(async ({ ctx, input }) => {
         const user = ctx.user
+
+        if (isLocalAuthBypassEnabled) {
+            return fromDbUserSettings({
+                ...createDefaultUserSettings(user.id),
+                ...input,
+                userId: user.id,
+            });
+        }
 
         const existingSettings = await ctx.db.query.userSettings.findFirst({
             where: eq(userSettings.userId, user.id),

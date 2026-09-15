@@ -1,4 +1,5 @@
 import { SystemTheme } from '@onlook/models/assets';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { Icons } from '@onlook/ui/icons';
 import { toast } from '@onlook/ui/sonner';
 import { useEffect, useState } from 'react';
@@ -9,16 +10,35 @@ import { type FrameData } from '@/components/store/editor/frames';
 export function ThemeGroup({ frameData }: { frameData: FrameData }) {
     const [theme, setTheme] = useState<SystemTheme>(SystemTheme.SYSTEM);
     useEffect(() => {
+        let cancelled = false;
+        let retryId: number | undefined;
+
         const getTheme = async () => {
-            if (!frameData?.view) {
+            if (cancelled) {
+                return;
+            }
+            if (!frameData?.view || typeof frameData.view.getTheme !== 'function') {
+                if (isLocalAuthBypassEnabled) {
+                    retryId = window.setTimeout(() => void getTheme(), 100);
+                    return;
+                }
                 console.error('No frame view found');
                 return;
             }
 
             const theme = await frameData.view.getTheme();
-            setTheme(theme);
+            if (!cancelled) {
+                setTheme(theme);
+            }
         }
         void getTheme();
+
+        return () => {
+            cancelled = true;
+            if (retryId !== undefined) {
+                window.clearTimeout(retryId);
+            }
+        };
     }, [frameData]);
 
     async function changeTheme(newTheme: SystemTheme) {
@@ -59,4 +79,4 @@ export function ThemeGroup({ frameData }: { frameData: FrameData }) {
             </HoverOnlyTooltip>
         </>
     );
-} 
+}

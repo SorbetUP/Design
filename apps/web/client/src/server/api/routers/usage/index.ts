@@ -5,25 +5,43 @@ import { sub } from 'date-fns/sub';
 import { and, desc, eq, gt, gte, lt, lte, ne, sql, sum } from 'drizzle-orm';
 import type { PgTransaction } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+
+const LOCAL_USAGE: UsageResult = {
+    daily: { period: 'day', usageCount: 0, limitCount: FREE_PRODUCT_CONFIG.dailyLimit },
+    monthly: { period: 'month', usageCount: 0, limitCount: FREE_PRODUCT_CONFIG.monthlyLimit },
+};
 
 export const usageRouter = createTRPCRouter({
     get: protectedProcedure.query(async ({ ctx }): Promise<UsageResult> => {
-        const user = ctx.user;
-        return ctx.db.transaction(async (tx) => {
-            // Calculate date ranges
-            const now = new Date();
-            // If the user has an active subscription then they can use their rate limits (including carry-over)
-            const subscription = await tx.query.subscriptions.findFirst({
-                where: and(eq(subscriptions.userId, user.id), eq(subscriptions.status, SubscriptionStatus.ACTIVE)),
-            });
+        if (isLocalAuthBypassEnabled) {
+            return LOCAL_USAGE;
+        }
 
-            // if no subscription then user is on a free plan
-            if (!subscription) {
-                return getFreePlanUsage(tx, user.id, now);
+        const user = ctx.user;
+        try {
+            return await ctx.db.transaction(async (tx) => {
+                // Calculate date ranges
+                const now = new Date();
+                // If the user has an active subscription then they can use their rate limits (including carry-over)
+                const subscription = await tx.query.subscriptions.findFirst({
+                    where: and(eq(subscriptions.userId, user.id), eq(subscriptions.status, SubscriptionStatus.ACTIVE)),
+                });
+
+                // if no subscription then user is on a free plan
+                if (!subscription) {
+                    return getFreePlanUsage(tx, user.id, now);
+                }
+                return getSubscriptionUsage(tx, user.id, now);
+            });
+        } catch (error) {
+            if (!isLocalAuthBypassEnabled) {
+                throw error;
             }
-            return getSubscriptionUsage(tx, user.id, now);
-        });
+            console.warn('[local-auth] usage.get is using local limits because the database is unavailable');
+            return LOCAL_USAGE;
+        }
     }),
 
     increment: protectedProcedure.input(z.object({

@@ -8,6 +8,7 @@ export const env = createEnv({
      */
     server: {
         NODE_ENV: z.enum(['development', 'test', 'production']),
+        ONLOOK_LOCAL_AUTH_BYPASS: z.coerce.boolean().default(false),
         CSB_API_KEY: z.string(),
         SUPABASE_DATABASE_URL: z.url(),
         SUPABASE_SERVICE_ROLE_KEY: z.string(),
@@ -33,7 +34,10 @@ export const env = createEnv({
         GOOGLE_PRIVATE_KEY_ID: z.string().optional(),
 
         // Model providers
-        OPENROUTER_API_KEY: z.string(),
+        OPENROUTER_API_KEY: z.string().optional(),
+        OPENCODEX_BASE_URL: z.url().default('http://127.0.0.1:10100/v1'),
+        OPENCODEX_API_KEY: z.string().optional(),
+        OPENCODEX_MODEL: z.string().default('gpt-5.5'),
         ANTHROPIC_API_KEY: z.string().optional(),
         GOOGLE_AI_STUDIO_API_KEY: z.string().optional(),
         OPENAI_API_KEY: z.string().optional(),
@@ -68,6 +72,7 @@ export const env = createEnv({
      */
     client: {
         NEXT_PUBLIC_SITE_URL: z.url().default('http://localhost:3000'),
+        NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS: z.coerce.boolean().default(false),
         NEXT_PUBLIC_SUPABASE_URL: z.string(),
         NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string(),
         NEXT_PUBLIC_POSTHOG_KEY: z.string().optional(),
@@ -84,6 +89,7 @@ export const env = createEnv({
      */
     runtimeEnv: {
         NODE_ENV: process.env.NODE_ENV,
+        ONLOOK_LOCAL_AUTH_BYPASS: process.env.ONLOOK_LOCAL_AUTH_BYPASS,
         CSB_API_KEY: process.env.CSB_API_KEY,
         RESEND_API_KEY: process.env.RESEND_API_KEY,
         NEXT_PUBLIC_FEATURE_COLLABORATION: process.env.NEXT_PUBLIC_FEATURE_COLLABORATION,
@@ -92,6 +98,7 @@ export const env = createEnv({
         SUPABASE_DATABASE_URL: process.env.SUPABASE_DATABASE_URL,
         SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
         NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+        NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS: process.env.NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS,
         NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
 
@@ -130,6 +137,9 @@ export const env = createEnv({
         GOOGLE_AI_STUDIO_API_KEY: process.env.GOOGLE_AI_STUDIO_API_KEY,
         OPENAI_API_KEY: process.env.OPENAI_API_KEY,
         OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+        OPENCODEX_BASE_URL: process.env.OPENCODEX_BASE_URL,
+        OPENCODEX_API_KEY: process.env.OPENCODEX_API_KEY,
+        OPENCODEX_MODEL: process.env.OPENCODEX_MODEL,
 
         // n8n
         N8N_WEBHOOK_URL: process.env.N8N_WEBHOOK_URL,

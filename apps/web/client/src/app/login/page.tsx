@@ -1,21 +1,31 @@
 'use client';
 
+import { env } from '@/env';
 import { useGetBackground } from '@/hooks/use-get-background';
 import { transKeys } from '@/i18n/keys';
 import { LocalForageKeys, Routes } from '@/utils/constants';
+import { sanitizeReturnUrl } from '@/utils/url';
 import { SignInMethod } from '@onlook/models/auth';
 import { Icons } from '@onlook/ui/icons';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect } from 'react';
 import { DevLoginButton, LoginButton } from '../_components/login-button';
 
 export default function LoginPage() {
+    const router = useRouter();
     const isDev = process.env.NODE_ENV === 'development';
     const t = useTranslations();
     const backgroundUrl = useGetBackground('login');
     const returnUrl = useSearchParams().get(LocalForageKeys.RETURN_URL);
+
+    useEffect(() => {
+        if (env.NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS) {
+            router.replace(returnUrl ? sanitizeReturnUrl(returnUrl) : Routes.PROJECTS);
+        }
+    }, [returnUrl, router]);
 
     return (
         <div className="flex h-screen w-screen justify-center">

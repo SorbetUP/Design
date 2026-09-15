@@ -3,6 +3,7 @@ import stripAnsi from 'strip-ansi';
 
 import { SUPPORT_EMAIL } from '@onlook/constants';
 import { type GitCommit } from '@onlook/git';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 
 import type { SandboxManager } from '../sandbox';
 import { prepareCommitMessage, sanitizeCommitMessage, withSyncPaused } from '@/utils/git';
@@ -27,10 +28,36 @@ export class GitManager {
         makeAutoObservable(this);
     }
 
+    private get localStorageKey() {
+        return `onlook-local-git:${this.sandbox.localHistoryKey}`;
+    }
+
+    private readLocalCommits(): GitCommit[] {
+        if (typeof window === 'undefined') {
+            return [];
+        }
+        try {
+            const raw = window.localStorage.getItem(this.localStorageKey);
+            return raw ? (JSON.parse(raw) as GitCommit[]) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    private writeLocalCommits(commits: GitCommit[]) {
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(this.localStorageKey, JSON.stringify(commits));
+        }
+    }
+
     /**
      * Initialize git manager - auto-initializes repo if needed and preloads commits
      */
     async init(): Promise<void> {
+        if (isLocalAuthBypassEnabled) {
+            this.commits = this.readLocalCommits();
+            return;
+        }
         const isInitialized = await this.isRepoInitialized();
         if (!isInitialized) {
             await this.initRepo();
@@ -182,6 +209,21 @@ export class GitManager {
      * Create a commit (high-level) - handles full flow: stage, config, commit
      */
     async createCommit(message = 'New Onlook backup'): Promise<GitCommandResult> {
+        if (isLocalAuthBypassEnabled) {
+            const commit: GitCommit = {
+                oid: `local-${Date.now().toString(36)}`,
+                message,
+                author: {
+                    name: 'Local User',
+                    email: 'local@onlook.dev',
+                },
+                timestamp: Math.floor(Date.now() / 1000),
+                displayName: message,
+            };
+            this.commits = [commit, ...this.readLocalCommits()];
+            this.writeLocalCommits(this.commits);
+            return { success: true, output: commit.oid, error: null };
+        }
         const status = await this.getStatus();
 
         // Stage all files
@@ -201,6 +243,10 @@ export class GitManager {
      * List commits with formatted output - stores results in this.commits
      */
     async listCommits(maxRetries = 2): Promise<GitCommit[]> {
+        if (isLocalAuthBypassEnabled) {
+            this.commits = this.readLocalCommits();
+            return this.commits;
+        }
         this.isLoadingCommits = true;
         let lastError: Error | null = null;
 
@@ -279,6 +325,12 @@ export class GitManager {
      * Checkout/restore to a specific commit - auto-refreshes commits after restore
      */
     async restoreToCommit(commitOid: string): Promise<GitCommandResult> {
+        if (isLocalAuthBypassEnabled) {
+            const exists = this.commits?.some((commit) => commit.oid === commitOid);
+            return exists
+                ? { success: true, output: commitOid, error: null }
+                : { success: false, output: '', error: 'Commit not found' };
+        }
         const result = await withSyncPaused(this.sandbox.syncEngine, () => {
             return this.runCommand(`git restore --source ${commitOid} .`);
         });
@@ -295,6 +347,17 @@ export class GitManager {
      */
     async addCommitNote(commitOid: string, displayName: string): Promise<GitCommandResult> {
         const sanitizedDisplayName = sanitizeCommitMessage(displayName);
+        if (isLocalAuthBypassEnabled) {
+            if (this.commits) {
+                const commit = this.commits.find((item) => item.oid === commitOid);
+                if (commit) {
+                    commit.displayName = sanitizedDisplayName;
+                    this.writeLocalCommits(this.commits);
+                    return { success: true, output: '', error: null };
+                }
+            }
+            return { success: false, output: '', error: 'Commit not found' };
+        }
         const escapedDisplayName = prepareCommitMessage(sanitizedDisplayName);
         const result = await this.runCommand(
             `git --no-pager notes --ref=${ONLOOK_DISPLAY_NAME_NOTE_REF} add -f -m ${escapedDisplayName} ${commitOid}`,
@@ -315,6 +378,9 @@ export class GitManager {
      * Get display name from commit notes
      */
     async getCommitNote(commitOid: string): Promise<string | null> {
+        if (isLocalAuthBypassEnabled) {
+            return this.commits?.find((commit) => commit.oid === commitOid)?.displayName ?? null;
+        }
         try {
             const result = await this.runCommand(
                 `git --no-pager notes --ref=${ONLOOK_DISPLAY_NAME_NOTE_REF} show ${commitOid}`,

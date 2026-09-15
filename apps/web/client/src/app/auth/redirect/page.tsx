@@ -1,5 +1,6 @@
 'use client';
 
+import { env } from '@/env';
 import { LocalForageKeys, Routes } from '@/utils/constants';
 import { sanitizeReturnUrl } from '@/utils/url';
 import localforage from 'localforage';
@@ -22,6 +23,11 @@ export default function AuthRedirect() {
             const returnUrl = await localforage.getItem<string>(LocalForageKeys.RETURN_URL);
             await localforage.removeItem(LocalForageKeys.RETURN_URL);
 
+            if (env.NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS) {
+                router.replace(sanitizeReturnUrl(returnUrl));
+                return;
+            }
+
             // If user has no active subscription or legacy subscription, redirect to demo-only page
             if (!subscription && !legacySubscription) {
                 router.replace(Routes.DEMO_ONLY);
@@ -43,4 +49,4 @@ export default function AuthRedirect() {
             </div>
         </div>
     );
-} 
+}

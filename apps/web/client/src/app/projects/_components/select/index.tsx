@@ -14,6 +14,7 @@ import { Icons } from '@onlook/ui/icons';
 import { api } from '@/trpc/react';
 import { useCreateBlankProject } from '@/hooks/use-create-blank-project';
 import { getFileUrlFromStorage } from '@/utils/supabase/client';
+import { loadLocalProjects } from '@/utils/local-project-storage';
 import { Templates } from '../templates';
 import { TemplateModal } from '../templates/template-modal';
 import { HighlightText } from './highlight-text';
@@ -30,6 +31,11 @@ export const SelectProject = ({ externalSearchQuery }: { externalSearchQuery?: s
     const { data: fetchedProjects, isLoading, refetch } = api.project.list.useQuery();
     const { mutateAsync: removeTag } = api.project.removeTag.useMutation();
     const { handleStartBlankProject, isCreatingProject } = useCreateBlankProject();
+    const [storedLocalProjects, setStoredLocalProjects] = useState<Project[]>([]);
+
+    useEffect(() => {
+        void loadLocalProjects().then(setStoredLocalProjects);
+    }, []);
 
     // Search and filters
     const [internalQuery] = useState('');
@@ -49,10 +55,15 @@ export const SelectProject = ({ externalSearchQuery }: { externalSearchQuery?: s
     const [spacing] = useState<number>(24);
 
     // Templates
-    const projects =
-        fetchedProjects?.filter((project) => !project.metadata.tags.includes(Tags.TEMPLATE)) ?? [];
+    const allProjects = [
+        ...storedLocalProjects,
+        ...(fetchedProjects ?? []).filter(
+            (project) => !storedLocalProjects.some((localProject) => localProject.id === project.id),
+        ),
+    ];
+    const projects = allProjects.filter((project) => !project.metadata.tags.includes(Tags.TEMPLATE));
     const templateProjects =
-        fetchedProjects?.filter((project) => project.metadata.tags.includes(Tags.TEMPLATE)) ?? [];
+        allProjects.filter((project) => project.metadata.tags.includes(Tags.TEMPLATE));
     const shouldShowTemplate = templateProjects.length > 0;
     const [selectedTemplate, setSelectedTemplate] = useState<Project | null>(null);
     const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);

@@ -1,4 +1,4 @@
-import { createClient } from '@/utils/supabase/server';
+import { getCurrentSession } from '@/utils/local-auth';
 import { type Metadata } from 'next';
 import { HandleAuth } from './_components/auth';
 
@@ -8,10 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
-    const supabase = await createClient();
-    const {
-        data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCurrentSession();
 
     if (!session) {
         return <HandleAuth />;

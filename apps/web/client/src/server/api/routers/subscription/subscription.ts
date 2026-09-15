@@ -1,4 +1,5 @@
 import { Routes } from '@/utils/constants';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { legacySubscriptions, prices, subscriptions, fromDbSubscription, users } from '@onlook/db';
 import { createBillingPortalSession, createCheckoutSession, createCustomer, isTierUpgrade, PriceKey, releaseSubscriptionSchedule, SubscriptionStatus, updateSubscription, updateSubscriptionNextPeriod } from '@onlook/stripe';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -9,26 +10,43 @@ import { createTRPCRouter, protectedProcedure } from '../../trpc';
 export const subscriptionRouter = createTRPCRouter({
     getLegacySubscriptions: protectedProcedure.query(async ({ ctx }) => {
         const user = ctx.user;
-        const subscription = await ctx.db.query.legacySubscriptions.findFirst({
-            where: and(
-                eq(legacySubscriptions.email, user.email),
-                isNull(legacySubscriptions.redeemAt),
-            ),
-        });
-        return subscription ?? null;
+        try {
+            const subscription = await ctx.db.query.legacySubscriptions.findFirst({
+                where: and(
+                    eq(legacySubscriptions.email, user.email),
+                    isNull(legacySubscriptions.redeemAt),
+                ),
+            });
+            return subscription ?? null;
+        } catch (error) {
+            if (!isLocalAuthBypassEnabled) {
+                throw error;
+            }
+            console.warn('[local-auth] subscription.getLegacySubscriptions is using no subscription because the database is unavailable');
+            return null;
+        }
     }),
     get: protectedProcedure.query(async ({ ctx }) => {
         const user = ctx.user;
-        const subscription = await ctx.db.query.subscriptions.findFirst({
-            where: and(
-                eq(subscriptions.userId, user.id),
-                eq(subscriptions.status, SubscriptionStatus.ACTIVE),
-            ),
-            with: {
-                product: true,
-                price: true,
-            },
-        });
+        let subscription;
+        try {
+            subscription = await ctx.db.query.subscriptions.findFirst({
+                where: and(
+                    eq(subscriptions.userId, user.id),
+                    eq(subscriptions.status, SubscriptionStatus.ACTIVE),
+                ),
+                with: {
+                    product: true,
+                    price: true,
+                },
+            });
+        } catch (error) {
+            if (!isLocalAuthBypassEnabled) {
+                throw error;
+            }
+            console.warn('[local-auth] subscription.get is using no subscription because the database is unavailable');
+            return null;
+        }
 
         if (!subscription) {
             console.log('No active subscription found for user', user.id);
@@ -234,4 +252,3 @@ export const subscriptionRouter = createTRPCRouter({
         return updatedSubscription;
     }),
 });
-

@@ -24,6 +24,7 @@ import { getOidFromJsxElement } from '@onlook/parser/src/code-edit/helpers';
 import { Color } from '@onlook/utility';
 import { camelCase } from 'lodash';
 import { makeAutoObservable } from 'mobx';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import type { EditorEngine } from '../engine';
 import {
     addTailwindCssVariable,
@@ -53,8 +54,84 @@ export class ThemeManager {
         makeAutoObservable(this);
     }
 
+    private localStorageKey() {
+        return `onlook-local-theme:${this.editorEngine.projectId}`;
+    }
+
+    private defaultLocalBrandColors(): Record<string, TailwindColor[]> {
+        return {
+            brand: [
+                {
+                    name: DEFAULT_COLOR_NAME,
+                    originalKey: `brand-${DEFAULT_COLOR_NAME}`,
+                    lightColor: '#14b8a6',
+                    darkColor: '#2dd4bf',
+                },
+                {
+                    name: 'accent',
+                    originalKey: 'brand-accent',
+                    lightColor: '#8b5cf6',
+                    darkColor: '#a78bfa',
+                },
+            ],
+        };
+    }
+
+    private loadLocalTheme() {
+        const defaults = this.generateDefaultColors({}, {}, {});
+        if (typeof window === 'undefined') {
+            return { brandColors: this.defaultLocalBrandColors(), defaultColors: defaults };
+        }
+
+        try {
+            const stored = window.localStorage.getItem(this.localStorageKey());
+            if (stored) {
+                const parsed = JSON.parse(stored) as {
+                    brandColors?: Record<string, TailwindColor[]>;
+                    defaultColors?: Record<string, TailwindColor[]>;
+                };
+                return {
+                    brandColors: parsed.brandColors ?? this.defaultLocalBrandColors(),
+                    defaultColors: parsed.defaultColors ?? defaults,
+                };
+            }
+        } catch (error) {
+            console.warn('Failed to load local theme state:', error);
+        }
+
+        return { brandColors: this.defaultLocalBrandColors(), defaultColors: defaults };
+    }
+
+    private saveLocalTheme() {
+        if (typeof window === 'undefined') {
+            return;
+        }
+
+        try {
+            window.localStorage.setItem(
+                this.localStorageKey(),
+                JSON.stringify({
+                    brandColors: this.brandColors,
+                    defaultColors: this.defaultColors,
+                }),
+            );
+        } catch (error) {
+            console.warn('Failed to persist local theme state:', error);
+        }
+    }
+
     async scanConfig() {
         try {
+            if (isLocalAuthBypassEnabled) {
+                const localTheme = this.loadLocalTheme();
+                this.brandColors = localTheme.brandColors;
+                this.defaultColors = localTheme.defaultColors;
+                this.configPath = 'local://theme';
+                this.cssPath = 'local://theme';
+                this.saveLocalTheme();
+                return;
+            }
+
             const configResult = await this.scanTailwindConfig();
 
             if (!configResult) {
@@ -315,6 +392,21 @@ export class ThemeManager {
 
     async rename(oldName: string, newName: string) {
         try {
+            if (isLocalAuthBypassEnabled) {
+                const oldKey = camelCase(oldName);
+                const newKey = camelCase(newName);
+                if (oldKey !== newKey && this.brandColors[oldKey]) {
+                    const colors = this.brandColors[oldKey].map((color) => ({
+                        ...color,
+                        originalKey: color.originalKey.replace(oldKey, newKey),
+                    }));
+                    delete this.brandColors[oldKey];
+                    this.brandColors[newKey] = colors;
+                    this.saveLocalTheme();
+                }
+                return;
+            }
+
             await this.updateTailwindColorConfig(oldName, newName, SystemTheme.LIGHT);
 
             // Refresh colors after rename
@@ -381,6 +473,26 @@ export class ThemeManager {
 
     async delete(groupName: string, colorName?: string) {
         try {
+            if (isLocalAuthBypassEnabled) {
+                const groupKey = camelCase(groupName);
+                if (!this.brandColors[groupKey]) {
+                    return { success: false, error: 'Color group not found' };
+                }
+
+                if (colorName) {
+                    this.brandColors[groupKey] = this.brandColors[groupKey].filter(
+                        (color) => color.name !== colorName,
+                    );
+                    if (this.brandColors[groupKey].length === 0) {
+                        delete this.brandColors[groupKey];
+                    }
+                } else {
+                    delete this.brandColors[groupKey];
+                }
+                this.saveLocalTheme();
+                return { success: true };
+            }
+
             const colorUpdate = await this.initializeTailwindColorContent();
             if (!colorUpdate) {
                 return { success: false, error: 'Failed to prepare color update' };
@@ -495,6 +607,43 @@ export class ThemeManager {
         shouldSaveToConfig = false,
     ) {
         try {
+            if (isLocalAuthBypassEnabled) {
+                if (!shouldSaveToConfig) {
+                    return;
+                }
+
+                const groupNameKey = camelCase(groupName);
+                const parentNameKey = camelCase(parentName);
+                const colorValue = newColor.toHex();
+                const targetGroup = parentNameKey || groupNameKey;
+                const group = this.brandColors[targetGroup] ?? [];
+                const nextName = newName === DEFAULT_COLOR_NAME ? DEFAULT_COLOR_NAME : camelCase(newName);
+                const nextColor: TailwindColor = {
+                    name: nextName,
+                    originalKey: `${targetGroup}-${nextName}`,
+                    lightColor: colorValue,
+                    darkColor: colorValue,
+                };
+
+                if (index >= group.length) {
+                    group.push(nextColor);
+                } else {
+                    const current = group[index];
+                    if (current) {
+                        group[index] = {
+                            ...current,
+                            name: nextName,
+                            originalKey: `${targetGroup}-${nextName}`,
+                            lightColor: colorValue,
+                            darkColor: colorValue,
+                        };
+                    }
+                }
+                this.brandColors[targetGroup] = group;
+                this.saveLocalTheme();
+                return;
+            }
+
             // For new colors, pass empty originalKey and parentName
             const originalGroupName = camelCase(groupName);
             const originalParentName = camelCase(parentName);
@@ -531,6 +680,22 @@ export class ThemeManager {
             return;
         }
         try {
+            if (isLocalAuthBypassEnabled) {
+                const groupName = camelCase(newName.trim());
+                if (!this.brandColors[groupName]) {
+                    this.brandColors[groupName] = [
+                        {
+                            name: DEFAULT_COLOR_NAME,
+                            originalKey: `${groupName}-${DEFAULT_COLOR_NAME}`,
+                            lightColor: '#ffffff',
+                            darkColor: '#ffffff',
+                        },
+                    ];
+                    this.saveLocalTheme();
+                }
+                return;
+            }
+
             await this.updateTailwindColorConfig('', '#FFFFFF', newName.trim());
             // Refresh colors
             await this.scanConfig();
@@ -546,6 +711,18 @@ export class ThemeManager {
         theme?: SystemTheme,
     ) {
         try {
+            if (isLocalAuthBypassEnabled) {
+                const colors = this.defaultColors[colorFamily];
+                const color = colors?.[index];
+                if (color) {
+                    color.lightColor = newColor.toHex();
+                    color.darkColor = newColor.toHex();
+                    color.override = true;
+                    this.saveLocalTheme();
+                }
+                return;
+            }
+
             await this.updateTailwindColorConfig(
                 `${colorFamily}-${index * 100}`,
                 newColor.toHex(),
@@ -567,6 +744,36 @@ export class ThemeManager {
         theme?: SystemTheme,
     ) {
         try {
+            if (isLocalAuthBypassEnabled) {
+                if (isDefaultPalette) {
+                    const colors = this.defaultColors[groupName] ?? [];
+                    const source = colors?.find((color) => color.name === colorName);
+                    if (source) {
+                        colors.push({
+                            ...source,
+                            name: `${source.name}-copy`,
+                            originalKey: `${groupName}-${source.name}-copy`,
+                            override: true,
+                        });
+                        this.defaultColors[groupName] = colors;
+                    }
+                } else {
+                    const group = this.brandColors[groupName] ?? [];
+                    const source = group.find((color) => color.name === colorName);
+                    if (source) {
+                        const copyName = `${source.name}-copy`;
+                        group.push({
+                            ...source,
+                            name: copyName,
+                            originalKey: `${groupName}-${copyName}`,
+                        });
+                        this.brandColors[groupName] = group;
+                    }
+                }
+                this.saveLocalTheme();
+                return;
+            }
+
             if (isDefaultPalette) {
                 const colorToDuplicate = this.defaultColors[groupName];
                 if (!colorToDuplicate || colorToDuplicate.length === 0) {
@@ -669,6 +876,10 @@ export class ThemeManager {
         configPath: string | null;
         cssPath: string | null;
     }> {
+        if (isLocalAuthBypassEnabled) {
+            return { configPath: null, cssPath: null };
+        }
+
         const list: {
             path: string;
             type: "file" | "directory";

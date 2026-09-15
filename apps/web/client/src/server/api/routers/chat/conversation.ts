@@ -11,12 +11,20 @@ import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
+import { getLocalProject } from '@/server/local-project-store';
 import { verifyConversationAccess, verifyProjectAccess } from '../project/helper';
 
 export const conversationRouter = createTRPCRouter({
     getAll: protectedProcedure
         .input(z.object({ projectId: z.string() }))
         .query(async ({ ctx, input }) => {
+            const localProject = isLocalAuthBypassEnabled
+                ? getLocalProject(input.projectId, ctx.user.id)
+                : null;
+            if (localProject) {
+                return [fromDbConversation(localProject.conversation)];
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const dbConversations = await ctx.db.query.conversations.findMany({
                 where: eq(conversations.projectId, input.projectId),
@@ -77,6 +85,9 @@ export const conversationRouter = createTRPCRouter({
             content: z.string(),
         }))
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return null;
+            }
             await verifyConversationAccess(ctx.db, ctx.user.id, input.conversationId);
             const { model, providerOptions, headers } = initModel({
                 provider: LLMProvider.OPENROUTER,

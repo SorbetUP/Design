@@ -1,4 +1,5 @@
 import { CodeProviderSync } from '@/services/sync-engine/sync-engine';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import type { Provider } from '@onlook/code-provider';
 import { EXCLUDED_SYNC_PATHS } from '@onlook/constants';
 import type { CodeFileSystem } from '@onlook/file-system';
@@ -37,6 +38,11 @@ export class SandboxManager {
     }
 
     async init() {
+        if (isLocalAuthBypassEnabled) {
+            await this.gitManager.init();
+            return;
+        }
+
         // Start connection asynchronously (don't wait)
         if (!this.session.provider) {
             this.session.start(this.branch.sandbox.id).catch(err => {
@@ -65,6 +71,12 @@ export class SandboxManager {
     async getRouterConfig(): Promise<RouterConfig | null> {
         if (!!this.routerConfig) {
             return this.routerConfig;
+        }
+        // The local Luna preview intentionally has no CodeSandbox provider.
+        // Callers such as the Pages tab may still ask for router metadata while
+        // the editor is booting, so this is a valid empty result in local mode.
+        if (isLocalAuthBypassEnabled) {
+            return null;
         }
         if (!this.session.provider) {
             throw new Error('Provider not initialized');
@@ -130,6 +142,10 @@ export class SandboxManager {
 
     get syncEngine() {
         return this.sync;
+    }
+
+    get localHistoryKey() {
+        return `${this.branch.projectId}:${this.branch.id}`;
     }
 
     async readFile(path: string): Promise<string | Uint8Array> {

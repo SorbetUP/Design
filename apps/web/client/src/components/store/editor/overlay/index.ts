@@ -33,18 +33,15 @@ export class OverlayManager {
         const newClickRects: { rect: RectDimensions; styles: DomElementStyles | null }[] = [];
         for (const selectedElement of this.editorEngine.elements.selected) {
             const frameData = this.editorEngine.frames.get(selectedElement.frameId);
-            if (!frameData) {
-                console.error('Frame data not found');
+            if (!frameData?.view || typeof frameData.view.getElementByDomId !== 'function') {
+                // The iframe can render before the decorated Penpal view is
+                // registered. Wait for the next reaction instead of calling a
+                // method on the raw iframe and producing a false runtime error.
                 continue;
             }
             const { view } = frameData;
-            if (!view) {
-                console.error('No frame view found');
-                continue;
-            }
             const el: DomElement = await view.getElementByDomId(selectedElement.domId, true);
             if (!el) {
-                console.error('Element not found');
                 continue;
             }
             const adaptedRect = adaptRectToCanvas(el.rect, view);
@@ -60,7 +57,7 @@ export class OverlayManager {
         if (this.editorEngine.text.isEditing && this.editorEngine.text.targetElement) {
             const targetElement = this.editorEngine.text.targetElement;
             const frameData = this.editorEngine.frames.get(targetElement.frameId);
-            if (frameData?.view) {
+            if (frameData?.view && typeof frameData.view.getElementByDomId === 'function') {
                 try {
                     const el: DomElement = await frameData.view.getElementByDomId(
                         targetElement.domId,
@@ -72,9 +69,7 @@ export class OverlayManager {
                             styles: el.styles?.computed
                         });
                     }
-                } catch {
-                    console.error('Error refreshing text editor position');
-                }
+                } catch { }
             }
         }
     };

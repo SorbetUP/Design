@@ -5,11 +5,15 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
 import { verifyProjectAccess } from '../project/helper';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 
 export const customRouter = createTRPCRouter({
     get: protectedProcedure.input(z.object({
         projectId: z.string(),
     })).query(async ({ ctx, input }) => {
+        if (isLocalAuthBypassEnabled && input.projectId.startsWith('local-')) {
+            return null;
+        }
         await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
         const customDomain = await ctx.db.query.projectCustomDomains.findFirst({
             where: eq(projectCustomDomains.projectId, input.projectId),
@@ -48,6 +52,9 @@ export const customRouter = createTRPCRouter({
         }
     }),
     getOwnedDomains: protectedProcedure.query(async ({ ctx }): Promise<string[]> => {
+        if (isLocalAuthBypassEnabled) {
+            return [];
+        }
         const user = ctx.user;
         if (!user) {
             throw new TRPCError({

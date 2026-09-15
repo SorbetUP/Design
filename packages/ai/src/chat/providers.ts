@@ -20,18 +20,7 @@ export function initModel({
 
     switch (requestedProvider) {
         case LLMProvider.OPENROUTER:
-            model = getOpenRouterProvider(requestedModel);
-            headers = {
-                'HTTP-Referer': 'https://onlook.com',
-                'X-Title': 'Onlook',
-            };
-            providerOptions = {
-                openrouter: { transforms: ['middle-out'] },
-            };
-            const isAnthropic = requestedModel === OPENROUTER_MODELS.CLAUDE_4_5_SONNET || requestedModel === OPENROUTER_MODELS.CLAUDE_3_5_HAIKU;
-            providerOptions = isAnthropic
-                ? { ...providerOptions, anthropic: { cacheControl: { type: 'ephemeral' } } }
-                : providerOptions;
+            model = getOpenCodexProvider();
             break;
         default:
             assertNever(requestedProvider);
@@ -45,10 +34,13 @@ export function initModel({
     };
 }
 
-function getOpenRouterProvider(model: OPENROUTER_MODELS): LanguageModel {
-    if (!process.env.OPENROUTER_API_KEY) {
-        throw new Error('OPENROUTER_API_KEY must be set');
-    }
-    const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
-    return openrouter(model);
+function getOpenCodexProvider(): LanguageModel {
+    const opencodex = createOpenRouter({
+        baseURL: process.env.OPENCODEX_BASE_URL ?? 'http://127.0.0.1:10100/v1',
+        // The local OpenCodex proxy may not require authentication, but the
+        // OpenAI-compatible SDK still requires a non-empty apiKey value.
+        apiKey: process.env.OPENCODEX_API_KEY ?? 'local-development',
+        compatibility: 'compatible',
+    });
+    return opencodex(process.env.OPENCODEX_MODEL ?? 'gpt-5.5');
 }

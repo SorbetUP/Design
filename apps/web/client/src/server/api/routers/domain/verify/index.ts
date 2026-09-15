@@ -6,12 +6,16 @@ import { and, eq, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../../trpc';
 import { verifyDomainVerificationAccess, verifyProjectAccess } from '../../project/helper';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { createDomainVerification, ensureUserOwnsDomain, getCustomDomain, getFailureReason, getVerification, verifyFreestyleDomain, verifyFreestyleDomainWithCustomDomain } from './helpers';
 
 export const verificationRouter = createTRPCRouter({
     getActive: protectedProcedure.input(z.object({
         projectId: z.string(),
     })).query(async ({ ctx, input }): Promise<CustomDomainVerification | null> => {
+        if (isLocalAuthBypassEnabled && input.projectId.startsWith('local-')) {
+            return null;
+        }
         await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
         const verification = await ctx.db.query.customDomainVerification.findFirst({
             where: and(

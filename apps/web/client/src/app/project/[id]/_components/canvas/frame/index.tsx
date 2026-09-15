@@ -1,5 +1,6 @@
 import { useEditorEngine } from '@/components/store/editor';
 import { PreloadScriptState } from '@/components/store/editor/sandbox';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { type Frame } from '@onlook/models';
 import { Icons } from '@onlook/ui/icons';
 import { colors } from '@onlook/ui/tokens';
@@ -58,7 +59,11 @@ export const FrameView = observer(({ frame, isInDragSelection = false }: { frame
 
     const isSelected = editorEngine.frames.isSelected(frame.id);
     const branchData = editorEngine.branches.getBranchDataById(frame.branchId);
-    const preloadScriptReady = branchData?.sandbox?.preloadScriptState === PreloadScriptState.INJECTED;
+    // The local Luna preview is a normal iframe and does not need the
+    // CodeSandbox preload script. Without this local-ready state, the preview
+    // stays covered by the startup overlay forever because local mode skips
+    // provider initialization by design.
+    const preloadScriptReady = isLocalAuthBypassEnabled || branchData?.sandbox?.preloadScriptState === PreloadScriptState.INJECTED;
     const isFrameReady = preloadScriptReady && !(isConnecting && !hasTimedOut);
 
     useEffect(() => {

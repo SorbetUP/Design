@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient as createSupabaseClient } from '@/utils/supabase/request-server';
+import { isLocalAuthBypassEnabled, LOCAL_AUTH_USER } from '@/utils/local-auth';
 import { db } from '@onlook/db/src/client';
 import { createHydrationHelpers } from '@trpc/react-query/rsc';
 import { TRPCError } from '@trpc/server';
@@ -11,19 +12,28 @@ import { createQueryClient } from './query-client';
 
 export const createTRPCContext = async (req: NextRequest, opts: { headers: Headers }) => {
     const supabase = await createSupabaseClient(req);
+    if (isLocalAuthBypassEnabled) {
+        return {
+            db,
+            supabase,
+            user: LOCAL_AUTH_USER,
+            ...opts,
+        };
+    }
+
     const {
         data: { user },
         error,
     } = await supabase.auth.getUser();
 
-    if (error) {
+    if (error && !isLocalAuthBypassEnabled) {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: error.message });
     }
 
     return {
         db,
         supabase,
-        user,
+        user: user ?? (isLocalAuthBypassEnabled ? LOCAL_AUTH_USER : null),
         ...opts,
     };
 };

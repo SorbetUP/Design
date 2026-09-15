@@ -1,7 +1,11 @@
 import { api } from '@/trpc/client';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
+import { loadLocalChatConversations, saveLocalChatConversations } from '@/utils/local-chat-storage';
 import { type ChatConversation } from '@onlook/models';
+import { AgentType } from '@onlook/models';
 import { makeAutoObservable } from 'mobx';
 import { toast } from 'sonner';
+import { v4 as uuidv4 } from 'uuid';
 import type { EditorEngine } from '../engine';
 
 interface CurrentConversation extends ChatConversation {
@@ -55,6 +59,22 @@ export class ConversationManager {
             this.creatingConversation = true;
             if (this.current?.messageCount === 0 && !this.current?.title) {
                 throw new Error('Current conversation is already empty.');
+            }
+            if (isLocalAuthBypassEnabled) {
+                const now = new Date();
+                const newConversation: ChatConversation = {
+                    id: uuidv4(),
+                    agentType: AgentType.ROOT,
+                    title: null,
+                    projectId: this.editorEngine.projectId,
+                    createdAt: now,
+                    updatedAt: now,
+                    suggestions: [],
+                };
+                this.current = { ...newConversation, messageCount: 0 };
+                this.conversations = [newConversation, ...this.conversations];
+                await saveLocalChatConversations(this.editorEngine.projectId, this.conversations);
+                return;
             }
             const newConversation = await api.chat.conversation.upsert.mutate({
                 projectId: this.editorEngine.projectId,
@@ -110,6 +130,9 @@ export class ConversationManager {
     }
 
     async generateTitle(content: string): Promise<void> {
+        if (isLocalAuthBypassEnabled) {
+            return;
+        }
         if (!this.current) {
             console.error('No conversation found');
             return;
@@ -138,6 +161,16 @@ export class ConversationManager {
     }
 
     async getConversationsFromStorage(id: string): Promise<ChatConversation[] | null> {
+        if (isLocalAuthBypassEnabled) {
+            const localConversations = await loadLocalChatConversations(id);
+            if (localConversations.length > 0) {
+                return localConversations;
+            }
+
+            const initialConversations = await api.chat.conversation.getAll.query({ projectId: id });
+            await saveLocalChatConversations(id, initialConversations);
+            return initialConversations;
+        }
         return api.chat.conversation.getAll.query({ projectId: id });
     }
 
@@ -149,10 +182,24 @@ export class ConversationManager {
     }
 
     async updateConversationInStorage(conversation: Partial<ChatConversation> & { id: string }) {
+        if (isLocalAuthBypassEnabled) {
+            this.conversations = this.conversations.map((item) =>
+                item.id === conversation.id ? { ...item, ...conversation, updatedAt: new Date() } : item,
+            );
+            await saveLocalChatConversations(this.editorEngine.projectId, this.conversations);
+            return;
+        }
         await api.chat.conversation.update.mutate(conversation);
     }
 
     async deleteConversationInStorage(id: string) {
+        if (isLocalAuthBypassEnabled) {
+            await saveLocalChatConversations(
+                this.editorEngine.projectId,
+                this.conversations.filter((conversation) => conversation.id !== id),
+            );
+            return;
+        }
         await api.chat.conversation.delete.mutate({ conversationId: id });
     }
 

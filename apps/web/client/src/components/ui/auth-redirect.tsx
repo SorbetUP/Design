@@ -1,5 +1,6 @@
 'use client';
 
+import { env } from '@/env';
 import { LocalForageKeys, Routes } from '@/utils/constants';
 import { createClient } from '@/utils/supabase/client';
 import localforage from 'localforage';
@@ -12,6 +13,8 @@ export const AuthRedirect = ({ children }: { children: React.ReactNode }) => {
 
     useEffect(() => {
         const getSession = async () => {
+            if (env.NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS) return;
+
             const {
                 data: { session },
             } = await supabase.auth.getSession();

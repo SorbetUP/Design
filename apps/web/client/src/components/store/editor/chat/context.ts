@@ -11,6 +11,7 @@ import {
 import { assertNever, type ParsedError } from '@onlook/utility';
 import { makeAutoObservable, reaction } from 'mobx';
 import { type EditorEngine } from '../engine';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { type FrameData } from '../frames';
 
 export class ChatContext {
@@ -19,6 +20,10 @@ export class ChatContext {
 
     constructor(private editorEngine: EditorEngine) {
         makeAutoObservable(this);
+    }
+
+    private get isLocalPreview() {
+        return isLocalAuthBypassEnabled || this.editorEngine.projectId.startsWith('local-');
     }
 
     init() {
@@ -104,6 +109,9 @@ export class ChatContext {
     }
 
     async getChatEditContext(): Promise<MessageContext[]> {
+        if (this.isLocalPreview) {
+            return this.context;
+        }
         return [
             ...await this.getRefreshedContext(this.context),
             ...await this.getAgentRuleContext()
@@ -111,13 +119,16 @@ export class ChatContext {
     }
 
     private async generateContextFromReaction({ elements, frames }: { elements: DomElement[], frames: FrameData[] }): Promise<MessageContext[]> {
-        let highlightedContext: HighlightMessageContext[] = [];
-        if (elements.length) {
-            highlightedContext = await this.getHighlightedContext(elements);
-        }
+        const highlightedContext = this.isLocalPreview
+            ? this.getLocalHighlightContext(elements)
+            : elements.length
+                ? await this.getHighlightedContext(elements)
+                : [];
 
         // Derived from highlighted context - images are managed separately now
-        const fileContext = await this.getFileContext(highlightedContext);
+        const fileContext = this.isLocalPreview
+            ? []
+            : await this.getFileContext(highlightedContext);
         const branchContext = this.getBranchContext(highlightedContext, frames);
         const context = [...fileContext, ...highlightedContext, ...branchContext];
         return context;
@@ -238,12 +249,24 @@ export class ChatContext {
                 if (context) highlightedContext.push(context);
             }
 
-            if (!oid && !instanceId) {
-                console.error('No oid or instanceId found for node', node);
-            }
+            // Some preview nodes are intentionally not backed by source-code
+            // metadata. Keep the visual selection usable and simply omit those
+            // nodes from source-backed chat context.
         }
 
         return highlightedContext;
+    }
+
+    private getLocalHighlightContext(selected: DomElement[]): HighlightMessageContext[] {
+        return selected.map((node) => ({
+            type: MessageContextType.HIGHLIGHT,
+            path: 'preview://luna',
+            content: `<${node.tagName.toLowerCase()}>\nDOM id: ${node.domId}`,
+            displayName: node.tagName.toLowerCase(),
+            start: 1,
+            end: 1,
+            branchId: node.branchId,
+        }));
     }
 
     private async getHighlightContextById(

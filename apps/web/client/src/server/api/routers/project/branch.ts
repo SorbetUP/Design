@@ -8,6 +8,8 @@ import { and, eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
+import { getLocalProject } from '@/server/local-project-store';
 import { extractCsbPort, verifyBranchAccess, verifyProjectAccess } from './helper';
 
 // Helper function to get existing frames in a canvas
@@ -27,6 +29,12 @@ export const branchRouter = createTRPCRouter({
             }),
         )
         .query(async ({ ctx, input }) => {
+            const localProject = isLocalAuthBypassEnabled
+                ? getLocalProject(input.projectId, ctx.user.id)
+                : null;
+            if (localProject) {
+                return [fromDbBranch(localProject.branch)];
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const dbBranches = await ctx.db.query.branches.findMany({
                 where: input.onlyDefault ?

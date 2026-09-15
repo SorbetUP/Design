@@ -11,6 +11,8 @@ import {
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
+import { getLocalProject } from '@/server/local-project-store';
 import { verifyProjectAccess } from '../project/helper';
 
 export const userCanvasRouter = createTRPCRouter({
@@ -43,6 +45,15 @@ export const userCanvasRouter = createTRPCRouter({
             }),
         )
         .query(async ({ ctx, input }) => {
+            const localProject = isLocalAuthBypassEnabled
+                ? getLocalProject(input.projectId, ctx.user.id)
+                : null;
+            if (localProject) {
+                return {
+                    userCanvas: fromDbCanvas(localProject.userCanvas),
+                    frames: [fromDbFrame(localProject.frame)],
+                };
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const dbCanvas = await ctx.db.query.canvases.findFirst({
                 where: eq(canvases.projectId, input.projectId),
@@ -68,6 +79,9 @@ export const userCanvasRouter = createTRPCRouter({
             canvasId: z.string(),
             canvas: userCanvasUpdateSchema,
         })).mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled && getLocalProject(input.projectId, ctx.user.id)) {
+                return true;
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             try {
                 await ctx.db

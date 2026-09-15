@@ -1,4 +1,5 @@
 import { api } from '@/trpc/server';
+import { getCurrentSession, isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { trackEvent } from '@/utils/analytics/server';
 import { createRootAgentStream } from '@onlook/ai';
 import { toDbMessage } from '@onlook/db';
@@ -9,7 +10,9 @@ import { checkMessageLimit, decrementUsage, errorHandler, getSupabaseUser, incre
 
 export async function POST(req: NextRequest) {
     try {
-        const user = await getSupabaseUser(req);
+        const user = isLocalAuthBypassEnabled
+            ? (await getCurrentSession())?.user ?? null
+            : await getSupabaseUser(req);
         if (!user) {
             return new Response(JSON.stringify({
                 error: 'Unauthorized, no user found. Please login again.',
@@ -19,23 +22,25 @@ export async function POST(req: NextRequest) {
                 headers: { 'Content-Type': 'application/json' }
             });
         }
-        const usageCheckResult = await checkMessageLimit(req);
-        if (usageCheckResult.exceeded) {
-            trackEvent({
-                distinctId: user.id,
-                event: 'message_limit_exceeded',
-                properties: {
+        if (!isLocalAuthBypassEnabled) {
+            const usageCheckResult = await checkMessageLimit(req);
+            if (usageCheckResult.exceeded) {
+                trackEvent({
+                    distinctId: user.id,
+                    event: 'message_limit_exceeded',
+                    properties: {
+                        usage: usageCheckResult.usage,
+                    },
+                });
+                return new Response(JSON.stringify({
+                    error: 'Message limit exceeded. Please upgrade to a paid plan.',
+                    code: 402,
                     usage: usageCheckResult.usage,
-                },
-            });
-            return new Response(JSON.stringify({
-                error: 'Message limit exceeded. Please upgrade to a paid plan.',
-                code: 402,
-                usage: usageCheckResult.usage,
-            }), {
-                status: 402,
-                headers: { 'Content-Type': 'application/json' }
-            });
+                }), {
+                    status: 402,
+                    headers: { 'Content-Type': 'application/json' }
+                });
+            }
         }
 
         return streamResponse(req, user.id);
@@ -71,7 +76,7 @@ export const streamResponse = async (req: NextRequest, userId: string) => {
         const lastUserMessage = messages.findLast((message) => message.role === 'user');
         const traceId = lastUserMessage?.id ?? uuidv4();
 
-        if (chatType === ChatType.EDIT) {
+        if (chatType === ChatType.EDIT && !isLocalAuthBypassEnabled) {
             usageRecord = await incrementUsage(req, traceId);
         }
         const stream = createRootAgentStream({
@@ -103,10 +108,12 @@ export const streamResponse = async (req: NextRequest, userId: string) => {
                         )
                         .map(msg => toDbMessage(msg, conversationId));
 
-                    await api.chat.message.replaceConversationMessages({
-                        conversationId,
-                        messages: messagesToStore,
-                    });
+            if (!isLocalAuthBypassEnabled) {
+                await api.chat.message.replaceConversationMessages({
+                    conversationId,
+                    messages: messagesToStore,
+                });
+            }
                 },
                 onError: errorHandler,
             }

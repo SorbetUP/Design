@@ -7,6 +7,7 @@ import { TRPCError } from '@trpc/server';
 import { and, desc, eq, or } from 'drizzle-orm';
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "../../trpc";
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { verifyDeploymentAccess, verifyProjectAccess } from '../project/helper';
 import { updateDeployment } from './helpers';
 import { createDeployment, publish } from './helpers/index.ts';
@@ -17,6 +18,9 @@ export const deploymentRouter = createTRPCRouter({
         type: z.nativeEnum(DeploymentType),
     })).query(async ({ ctx, input }) => {
         const { projectId, type } = input;
+        if (isLocalAuthBypassEnabled) {
+            return null;
+        }
         await verifyProjectAccess(ctx.db, ctx.user.id, projectId);
         const deployment = await ctx.db.query.deployments.findFirst({
             where: and(

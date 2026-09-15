@@ -9,6 +9,7 @@ import { MessageCheckpointType } from '@onlook/models';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { verifyConversationAccess, verifyMessagesAccess } from '../project/helper';
 
 export const messageRouter = createTRPCRouter({
@@ -17,6 +18,9 @@ export const messageRouter = createTRPCRouter({
             conversationId: z.string(),
         }))
         .query(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return [];
+            }
             await verifyConversationAccess(ctx.db, ctx.user.id, input.conversationId);
             const result = await ctx.db.query.messages.findMany({
                 where: eq(messages.conversationId, input.conversationId),
@@ -105,6 +109,9 @@ export const messageRouter = createTRPCRouter({
             messages: messageInsertSchema.array(),
         }))
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return;
+            }
             await verifyConversationAccess(ctx.db, ctx.user.id, input.conversationId);
             await ctx.db.transaction(async (tx) => {
                 await tx.delete(messages).where(eq(messages.conversationId, input.conversationId));

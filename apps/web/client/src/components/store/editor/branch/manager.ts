@@ -1,4 +1,5 @@
 import { api } from '@/trpc/client';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { CodeFileSystem } from '@onlook/file-system';
 import type { Branch, RouterType } from '@onlook/models';
 import { toast } from '@onlook/ui/sonner';
@@ -55,6 +56,9 @@ export class BranchManager {
 
     async init(): Promise<void> {
         for (const branchData of this.branchMap.values()) {
+            // The local bypass still needs the browser-backed file system so the
+            // AI tools can read and write the local project. Only the remote
+            // CodeSandbox connection is skipped in local mode.
             await branchData.codeEditor.initialize();
             await branchData.sandbox.init();
         }

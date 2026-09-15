@@ -5,12 +5,16 @@ import { ProjectCreateRequestStatus } from '@onlook/models';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { createTRPCRouter, protectedProcedure } from '../../trpc';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth';
 import { verifyProjectAccess } from './helper';
 
 export const projectCreateRequestRouter = createTRPCRouter({
     getPendingRequest: protectedProcedure
         .input(z.object({ projectId: z.string() }))
         .query(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return null;
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             const request = await ctx.db.query.projectCreateRequests.findFirst({
                 where: and(
@@ -26,6 +30,9 @@ export const projectCreateRequestRouter = createTRPCRouter({
             status: z.nativeEnum(ProjectCreateRequestStatus),
         }))
         .mutation(async ({ ctx, input }) => {
+            if (isLocalAuthBypassEnabled) {
+                return;
+            }
             await verifyProjectAccess(ctx.db, ctx.user.id, input.projectId);
             await ctx.db.update(projectCreateRequests).set({
                 status: input.status,

@@ -5,6 +5,10 @@ import { CurrentUserAvatar } from '@/components/ui/avatar-dropdown';
 import { transKeys } from '@/i18n/keys';
 import { api } from '@/trpc/react';
 import { LocalForageKeys, Routes } from '@/utils/constants';
+import { saveLocalProject } from '@/utils/local-project-storage';
+import {
+    isLocalAuthBypassEnabled,
+} from '@/utils/local-auth-client';
 import { SandboxTemplates, Templates } from '@onlook/constants';
 import { Button } from '@onlook/ui/button';
 import {
@@ -23,6 +27,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { v4 as uuidv4 } from 'uuid';
 
 const RECENT_SEARCHES_KEY = 'onlook_recent_searches';
 const RECENT_COLORS_KEY = 'onlook_recent_colors';
@@ -123,6 +128,35 @@ export const TopBar = ({ searchQuery, onSearchChange }: TopBarProps) => {
 
         setIsCreatingProject(true);
         try {
+            if (isLocalAuthBypassEnabled) {
+                const localProject = await createProject({
+                    project: {
+                        name: 'New Project',
+                        description: 'Local development project',
+                        tags: ['local', 'blank'],
+                    },
+                    sandboxId: `local-sandbox-${uuidv4()}`,
+                    sandboxUrl: 'http://localhost:3000/luna',
+                    userId: user.id,
+                });
+
+                if (localProject) {
+                    await saveLocalProject({
+                        id: localProject.id,
+                        name: localProject.name,
+                        metadata: {
+                            createdAt: new Date(localProject.createdAt),
+                            updatedAt: new Date(localProject.updatedAt),
+                            previewImg: null,
+                            description: localProject.description,
+                            tags: localProject.tags ?? [],
+                        },
+                    });
+                    router.push(`${Routes.PROJECT}/${localProject.id}`);
+                }
+                return;
+            }
+
             // Create a blank project using the BLANK template
             const { sandboxId, previewUrl } = await forkSandbox({
                 sandbox: SandboxTemplates[Templates.EMPTY_NEXTJS],

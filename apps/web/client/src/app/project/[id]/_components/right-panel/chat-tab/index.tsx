@@ -1,5 +1,9 @@
 import { api } from '@/trpc/react';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
+import { loadLocalChatMessages } from '@/utils/local-chat-storage';
+import type { ChatMessage } from '@onlook/models';
 import { Icons } from '@onlook/ui/icons/index';
+import { useEffect, useState } from 'react';
 import { ChatTabContent } from './chat-tab-content';
 
 interface ChatTabProps {
@@ -8,10 +12,34 @@ interface ChatTabProps {
 }
 
 export const ChatTab = ({ conversationId, projectId }: ChatTabProps) => {
-    const { data: initialMessages, isLoading } = api.chat.message.getAll.useQuery(
+    const { data: serverMessages, isLoading: serverMessagesLoading } = api.chat.message.getAll.useQuery(
         { conversationId: conversationId },
         { enabled: !!conversationId },
     );
+    const [localMessages, setLocalMessages] = useState<ChatMessage[] | null>(null);
+
+    useEffect(() => {
+        if (!isLocalAuthBypassEnabled || !conversationId) {
+            return;
+        }
+
+        let cancelled = false;
+        setLocalMessages(null);
+        void loadLocalChatMessages(conversationId).then((messages) => {
+            if (!cancelled) {
+                setLocalMessages(messages);
+            }
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [conversationId]);
+
+    const initialMessages = isLocalAuthBypassEnabled ? localMessages : serverMessages;
+    const isLoading = isLocalAuthBypassEnabled
+        ? localMessages === null
+        : serverMessagesLoading;
 
     if (!initialMessages || isLoading) {
         return (

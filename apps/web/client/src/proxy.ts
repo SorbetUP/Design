@@ -1,7 +1,12 @@
+import { env } from '@/env';
 import { updateSession } from '@/utils/supabase/middleware';
-import { type NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 export async function proxy(request: NextRequest) {
+    if (env.NODE_ENV === 'development' && env.ONLOOK_LOCAL_AUTH_BYPASS) {
+        return NextResponse.next({ request });
+    }
+
     // update user's auth session
     return await updateSession(request);
 }

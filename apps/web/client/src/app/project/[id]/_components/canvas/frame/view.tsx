@@ -77,6 +77,7 @@ export const FrameComponent = observer(
             const { popover, ...props } = restProps;
             const editorEngine = useEditorEngine();
             const iframeRef = useRef<HTMLIFrameElement>(null);
+            const [iframeElement, setIframeElement] = useState<HTMLIFrameElement | null>(null);
             const zoomLevel = useRef(1);
             const isConnecting = useRef(false);
             const connectionRef = useRef<ReturnType<typeof connect> | null>(null);
@@ -249,51 +250,53 @@ export const FrameComponent = observer(
                 };
             }, [penpalChild]);
 
-            useImperativeHandle(ref, (): IFrameView => {
-                const iframe = iframeRef.current;
-                if (!iframe) {
-                    console.error(`${PENPAL_PARENT_CHANNEL} (${frame.id}) - Iframe - Not found`);
-                    // Return safe fallback with no-op methods and safe defaults
-                    const fallbackElement = document.createElement('iframe');
-                    const safeFallback: IFrameView = Object.assign(fallbackElement, {
-                        // Custom sync methods with safe no-op implementations
-                        supportsOpenDevTools: () => false,
-                        setZoomLevel: () => { },
-                        reload: () => { },
-                        isLoading: () => false,
-                        // Reuse the safe fallback methods from remoteMethods
-                        ...remoteMethods,
-                    });
-                    return safeFallback;
+            const view = useMemo<IFrameView | null>(() => {
+                if (!iframeElement) {
+                    return null;
                 }
-
-                // Register the iframe with the editor engine
-                editorEngine.frames.registerView(frame, iframe as IFrameView);
 
                 const syncMethods = {
                     supportsOpenDevTools: () =>
-                        !!iframe.contentWindow && 'openDevTools' in iframe.contentWindow,
+                        !!iframeElement.contentWindow && 'openDevTools' in iframeElement.contentWindow,
                     setZoomLevel: (level: number) => {
                         zoomLevel.current = level;
-                        iframe.style.transform = `scale(${level})`;
-                        iframe.style.transformOrigin = 'top left';
+                        iframeElement.style.transform = `scale(${level})`;
+                        iframeElement.style.transformOrigin = 'top left';
                     },
                     reload: () => reloadIframe(),
-                    isLoading: () => iframe.contentDocument?.readyState !== 'complete',
+                    isLoading: () => iframeElement.contentDocument?.readyState !== 'complete',
                 };
 
-                if (!penpalChild) {
-                    console.warn(
-                        `${PENPAL_PARENT_CHANNEL} (${frame.id}) - Failed to setup penpal connection: iframeRemote is null`,
-                    );
-                    return Object.assign(iframe, syncMethods, remoteMethods) as IFrameView;
+                return Object.assign(iframeElement, syncMethods, remoteMethods) as IFrameView;
+            }, [iframeElement, remoteMethods, reloadIframe]);
+
+            useImperativeHandle(ref, (): IFrameView => {
+                if (view) {
+                    return view;
                 }
 
-                return Object.assign(iframe, {
-                    ...syncMethods,
-                    ...remoteMethods,
-                });
-            }, [penpalChild, frame, iframeRef]);
+                const fallbackElement = document.createElement('iframe');
+                return Object.assign(fallbackElement, {
+                    supportsOpenDevTools: () => false,
+                    setZoomLevel: () => { },
+                    reload: () => { },
+                    isLoading: () => false,
+                    ...createSafeFallbackMethods(),
+                }) as IFrameView;
+            }, [view]);
+
+            useEffect(() => {
+                if (!view) {
+                    return;
+                }
+
+                editorEngine.frames.registerView(frame, view);
+                return () => {
+                    if (editorEngine.frames.get(frame.id)?.view === view) {
+                        editorEngine.frames.deregister(frame);
+                    }
+                };
+            }, [editorEngine, frame, view]);
 
             useEffect(() => {
                 return () => {
@@ -309,7 +312,10 @@ export const FrameComponent = observer(
             return (
                 <WebPreview>
                     <WebPreviewBody
-                        ref={iframeRef}
+                        ref={(node) => {
+                            iframeRef.current = node;
+                            setIframeElement(node);
+                        }}
                         id={frame.id}
                         className={cn(
                             'outline outline-4 backdrop-blur-sm transition',
