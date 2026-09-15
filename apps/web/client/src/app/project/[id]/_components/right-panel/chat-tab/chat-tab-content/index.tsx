@@ -3,6 +3,7 @@ import { useChat } from '../../../../_hooks/use-chat';
 import { ChatInput } from '../chat-input';
 import { ChatMessages } from '../chat-messages';
 import { ErrorSection } from '../error';
+import { useChatPreferences } from '../chat-input/chat-preferences';
 
 interface ChatTabContentProps {
     conversationId: string;
@@ -15,10 +16,12 @@ export const ChatTabContent = ({
     projectId,
     initialMessages,
 }: ChatTabContentProps) => {
+    const { preferences, setModel, setReasoningEffort } = useChatPreferences();
     const { isStreaming, sendMessage, editMessage, messages, error, stop, queuedMessages, removeFromQueue } = useChat({
         conversationId,
         projectId,
         initialMessages,
+        preferences,
     });
 
     return (
@@ -37,6 +40,9 @@ export const ChatTabContent = ({
                 onSendMessage={sendMessage}
                 queuedMessages={queuedMessages}
                 removeFromQueue={removeFromQueue}
+                preferences={preferences}
+                onModelChange={setModel}
+                onReasoningChange={setReasoningEffort}
             />
         </div>
     );

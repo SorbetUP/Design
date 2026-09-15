@@ -28,6 +28,9 @@ import { ActionButtons } from './action-buttons';
 import { ChatContextWindow } from './chat-context';
 import { ChatModeToggle } from './chat-mode-toggle';
 import { QueueItems } from './queue-items';
+import { ChatPreferencesControls } from './chat-preferences';
+import type { ChatModelPreferences } from '@onlook/models';
+import { ReasoningEffort } from '@onlook/models';
 
 interface ChatInputProps {
     messages: ChatMessage[];
@@ -36,6 +39,9 @@ interface ChatInputProps {
     onSendMessage: SendMessage;
     queuedMessages: QueuedMessage[];
     removeFromQueue: (id: string) => void;
+    preferences: ChatModelPreferences;
+    onModelChange: (model: ChatModelPreferences['model']) => void;
+    onReasoningChange: (reasoningEffort: ReasoningEffort) => void;
 }
 
 const imageDragDataSchema = z.object({
@@ -53,6 +59,9 @@ export const ChatInput = observer(
         onSendMessage,
         queuedMessages,
         removeFromQueue,
+        preferences,
+        onModelChange,
+        onReasoningChange,
     }: ChatInputProps) => {
         const editorEngine = useEditorEngine();
         const t = useTranslations();
@@ -434,6 +443,11 @@ export const ChatInput = observer(
                         <ChatModeToggle
                             chatMode={chatMode}
                             onChatModeChange={handleChatModeChange}
+                        />
+                        <ChatPreferencesControls
+                            preferences={preferences}
+                            onModelChange={onModelChange}
+                            onReasoningChange={onReasoningChange}
                         />
                         {lastUsageMessage?.metadata?.usage && (
                             <ChatContextWindow usage={lastUsageMessage?.metadata?.usage} />

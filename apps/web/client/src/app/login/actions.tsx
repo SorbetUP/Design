@@ -7,6 +7,7 @@ import { SEED_USER } from '@onlook/db';
 import { SignInMethod } from '@onlook/models';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { sanitizeReturnUrl } from '@/utils/url';
 
 export async function login(provider: SignInMethod.GITHUB | SignInMethod.GOOGLE) {
     const supabase = await createClient();
@@ -59,4 +60,27 @@ export async function devLogin() {
         throw new Error(error.message);
     }
     redirect(Routes.AUTH_REDIRECT);
+}
+
+/**
+ * Desktop/server login entry point. The password is received only by the
+ * server action and is never persisted by the Tauri launcher or put in a URL.
+ */
+export async function passwordLogin(formData: FormData) {
+    const email = String(formData.get('email') ?? '').trim();
+    const password = String(formData.get('password') ?? '');
+    const returnUrl = sanitizeReturnUrl(String(formData.get('returnUrl') ?? Routes.PROJECTS));
+
+    if (!email || !password) {
+        redirect('/login?desktop=1&error=missing_credentials');
+    }
+
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+    if (error) {
+        redirect('/login?desktop=1&error=invalid_credentials');
+    }
+
+    redirect(returnUrl);
 }

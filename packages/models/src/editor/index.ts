@@ -40,6 +40,7 @@ export enum LeftPanelTabValue {
 export enum BrandTabValue {
     COLORS = 'colors',
     FONTS = 'fonts',
+    REFERENCES = 'references',
 }
 
 export enum BranchTabValue {

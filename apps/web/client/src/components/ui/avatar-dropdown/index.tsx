@@ -2,9 +2,12 @@
 
 import { useStateManager } from '@/components/store/state';
 import { api } from '@/trpc/react';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { Routes } from '@/utils/constants';
+import { openGitHubIssue } from '@/utils/github';
+import { getLocalProfile, getProfileInitials } from '@/utils/local-profile';
 import { createClient } from '@/utils/supabase/client';
-import { openFeedbackWidget, resetTelemetry } from '@/utils/telemetry';
+import { resetTelemetry } from '@/utils/telemetry';
 import { getReturnUrlQueryParam } from '@/utils/url';
 import { Avatar, AvatarFallback, AvatarImage } from '@onlook/ui/avatar';
 import {
@@ -17,8 +20,7 @@ import {
 import { Icons } from '@onlook/ui/icons';
 import { getInitials } from '@onlook/utility';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
-import { UsageSection } from './plans';
+import { useEffect, useState } from 'react';
 import { SettingsTabValue } from '../settings-modal/helpers';
 
 export const CurrentUserAvatar = ({ className }: { className?: string }) => {
@@ -29,8 +31,17 @@ export const CurrentUserAvatar = ({ className }: { className?: string }) => {
     const searchParams = useSearchParams();
 
     const { data: user } = api.user.get.useQuery();
-    const initials = getInitials(user?.displayName ?? user?.firstName ?? '');
+    const [localProfile, setLocalProfile] = useState({ displayName: 'Local workspace', avatarUrl: null as string | null });
+    const profileName = isLocalAuthBypassEnabled ? localProfile.displayName : user?.displayName ?? user?.firstName ?? '';
+    const initials = isLocalAuthBypassEnabled ? getProfileInitials(profileName) : getInitials(profileName);
     const [open, setOpen] = useState(false);
+
+    useEffect(() => {
+        const refreshLocalProfile = () => setLocalProfile(getLocalProfile());
+        refreshLocalProfile();
+        window.addEventListener('local-profile-changed', refreshLocalProfile);
+        return () => window.removeEventListener('local-profile-changed', refreshLocalProfile);
+    }, []);
 
     const handleSignOut = async () => {
         // Clear analytics/feedback identities before signing out
@@ -38,12 +49,6 @@ export const CurrentUserAvatar = ({ className }: { className?: string }) => {
         await supabase.auth.signOut();
         const returnUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
         router.push(`${Routes.LOGIN}?${getReturnUrlQueryParam(returnUrl)}`);
-    };
-
-    const handleOpenSubscription = () => {
-        stateManager.settingsTab = SettingsTabValue.SUBSCRIPTION;
-        stateManager.isSettingsModalOpen = true;
-        setOpen(false);
     };
 
     const handleOpenSettings = () => {
@@ -54,28 +59,21 @@ export const CurrentUserAvatar = ({ className }: { className?: string }) => {
 
     const BUTTONS = [
         {
-            label: 'Subscription',
-            icon: Icons.CreditCard,
-            onClick: handleOpenSubscription,
-        },
-        {
             label: 'Settings',
             icon: Icons.Gear,
             onClick: handleOpenSettings,
         },
         {
-            label: 'Send Feedback',
+            label: 'Report issue on GitHub',
             icon: Icons.MessageSquare,
             onClick: () => {
-                void openFeedbackWidget();
+                openGitHubIssue();
                 setOpen(false);
             },
         },
-        {
-            label: 'Sign Out',
-            icon: Icons.Exit,
-            onClick: handleSignOut,
-        },
+        ...(!isLocalAuthBypassEnabled
+            ? [{ label: 'Sign Out', icon: Icons.Exit, onClick: handleSignOut }]
+            : []),
     ];
 
     return (
@@ -83,7 +81,7 @@ export const CurrentUserAvatar = ({ className }: { className?: string }) => {
             <DropdownMenuTrigger asChild>
                 <button>
                     <Avatar className={className}>
-                        {user?.avatarUrl && <AvatarImage src={user.avatarUrl} alt={initials} />}
+                        {(isLocalAuthBypassEnabled ? localProfile.avatarUrl : user?.avatarUrl) && <AvatarImage src={(isLocalAuthBypassEnabled ? localProfile.avatarUrl : user?.avatarUrl) ?? undefined} alt={initials} />}
                         <AvatarFallback>{initials}</AvatarFallback>
                     </Avatar>
                 </button>
@@ -91,12 +89,10 @@ export const CurrentUserAvatar = ({ className }: { className?: string }) => {
             <DropdownMenuContent className="w-72 p-0">
                 <div className="flex items-center gap-2 p-3 select-none">
                     <div className="flex flex-col">
-                        <span className="text-smallPlus">{user?.firstName ?? user?.displayName}</span>
-                        <span className="text-mini text-foreground-secondary">{user?.email}</span>
+                        <span className="text-smallPlus">{isLocalAuthBypassEnabled ? localProfile.displayName : user?.firstName ?? user?.displayName}</span>
+                        <span className="text-mini text-foreground-secondary">{isLocalAuthBypassEnabled ? 'No account · local only' : user?.email}</span>
                     </div>
                 </div>
-                <DropdownMenuSeparator />
-                <UsageSection open={open} />
                 <DropdownMenuSeparator />
                 <div className="p-2">
                     {BUTTONS.map((button) => {

@@ -2,7 +2,7 @@
 
 import { ExternalRoutes, Routes } from '@/utils/constants';
 import { createClient } from '@/utils/supabase/client';
-import { openFeedbackWidget, resetTelemetry } from '@/utils/telemetry';
+import { resetTelemetry } from '@/utils/telemetry';
 import { Button } from '@onlook/ui/button';
 import { Icons } from '@onlook/ui/icons';
 import { useRouter } from 'next/navigation';
@@ -23,14 +23,6 @@ export default function DemoOnlyPage() {
 
     return (
         <div className="flex h-screen w-screen items-center justify-center px-6 lg:px-12">
-            <button
-                aria-label="Open help"
-                className="fixed bottom-4 left-4 w-8 h-8 rounded-full flex items-center justify-center text-foreground-tertiary hover:text-foreground-secondary bg-background-secondary hover:bg-background-tertiary transition-colors"
-                onClick={() => void openFeedbackWidget()}
-            >
-                <Icons.QuestionMarkCircled className="w-4 h-4" />
-            </button>
-            
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-7xl w-full items-center">
                 {/* Left column - Content */}
                 <div className="flex flex-col gap-6">
@@ -116,4 +108,3 @@ export default function DemoOnlyPage() {
         </div>
     );
 }
-

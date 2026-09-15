@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0d13" />
+    <title>Onlook Desktop</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero-panel">
+        <div class="brand-row">
+          <div class="logo-mark">L</div>
+          <div>
+            <p class="eyebrow">ONLOOK DESKTOP</p>
+            <h1>Design without the distance.</h1>
+          </div>
+        </div>
+        <p class="hero-copy">
+          Open a shared Onlook server or work privately from your local machine.
+          Your password stays in the server login and is never saved by this launcher.
+        </p>
+        <div class="feature-list" aria-label="Desktop features">
+          <span><i></i>Server workspaces</span>
+          <span><i></i>Offline local mode</span>
+          <span><i></i>Session-ready</span>
+        </div>
+      </section>
+
+      <section class="connect-card" aria-labelledby="connect-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">WORKSPACE CONNECTION</p>
+            <h2 id="connect-title">Where are you working today?</h2>
+          </div>
+          <span class="status-dot" title="Launcher ready"></span>
+        </div>
+
+        <div class="mode-switch" role="tablist" aria-label="Connection mode">
+          <button class="mode-button is-active" data-mode="offline" role="tab" aria-selected="true" type="button">
+            <span class="mode-icon">⌂</span>
+            <span><strong>Local &amp; offline</strong><small>Private workspace on this machine</small></span>
+          </button>
+          <button class="mode-button" data-mode="server" role="tab" aria-selected="false" type="button">
+            <span class="mode-icon">↗</span>
+            <span><strong>Connect to a server</strong><small>Use a team URL and account</small></span>
+          </button>
+        </div>
+
+        <form id="connection-form">
+          <div class="field-group">
+            <label for="server-url">Local app address</label>
+            <input id="server-url" name="serverUrl" type="url" value="http://localhost:3000" autocomplete="url" spellcheck="false" required />
+            <p class="field-hint" id="url-hint">Start the local Onlook web app, then open it here.</p>
+          </div>
+
+          <div class="server-fields" hidden>
+            <div class="field-group">
+              <label for="account-email">Account email <span>(optional)</span></label>
+              <input id="account-email" name="accountEmail" type="email" autocomplete="username" placeholder="you@company.com" />
+              <p class="field-hint">Used only to prefill the secure server login.</p>
+            </div>
+            <div class="account-note"><span>🔒</span><p>Your password is entered on the server’s own login page and is never stored by this app.</p></div>
+          </div>
+
+          <label class="remember-row"><input id="remember-email" type="checkbox" /> <span>Remember this workspace and email on this device</span></label>
+          <div class="form-footer">
+            <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+            <button class="primary-button" type="submit"><span id="submit-label">Open local workspace</span><span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+
+        <button class="clear-button" id="clear-profile" type="button" hidden>Forget saved connection</button>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

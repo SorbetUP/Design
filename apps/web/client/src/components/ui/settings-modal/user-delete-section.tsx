@@ -1,6 +1,7 @@
 'use client';
 
 import { api } from '@/trpc/react';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { Routes } from '@/utils/constants';
 import { createClient } from '@/utils/supabase/client';
 import { Button } from '@onlook/ui/button';
@@ -13,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 export const UserDeleteSection = observer(() => {
+    if (isLocalAuthBypassEnabled) return null;
     const router = useRouter();
     const { data: user } = api.user.get.useQuery();
     const [showDeleteModal, setShowDeleteModal] = useState(false);

@@ -1,6 +1,7 @@
 "use client";
 
 import { env } from "@/env";
+import { isLocalAuthBypassEnabled } from "@/utils/local-auth-client";
 import { api } from "@/trpc/react";
 import { usePathname } from "next/navigation";
 import posthog from "posthog-js";
@@ -22,6 +23,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
 
     // Initialize SDKs once
     useEffect(() => {
+        if (isLocalAuthBypassEnabled) return;
         if (env.NEXT_PUBLIC_POSTHOG_KEY) {
             try {
                 posthog.init(env.NEXT_PUBLIC_POSTHOG_KEY, {
@@ -53,6 +55,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
 
     // Identify or clear identity on user changes
     useEffect(() => {
+        if (isLocalAuthBypassEnabled) return;
         try {
             if (user) {
                 const fullName = user.displayName || [user.firstName, user.lastName].filter(Boolean).join(" ");
@@ -111,6 +114,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
 
     // Soft re-initialize Gleap on path changes to guard against soft reloads/HMR
     useEffect(() => {
+        if (isLocalAuthBypassEnabled) return;
         if (!env.NEXT_PUBLIC_GLEAP_API_KEY) return;
         (async () => {
             try {

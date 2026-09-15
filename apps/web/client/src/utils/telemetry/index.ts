@@ -16,16 +16,3 @@ export async function resetTelemetry(): Promise<void> {
         // ignore if Gleap isn't present
     }
 }
-
-// Opens the Gleap widget if available.
-export async function openFeedbackWidget(): Promise<void> {
-    try {
-        const mod = await import("gleap");
-        const Gleap = mod.default ?? mod;
-        if (Gleap?.open) {
-            Gleap?.open();
-        }
-    } catch {
-        // ignore if Gleap isn't present
-    }
-}

@@ -1,0 +1,15 @@
+[package]
+name = "onlook-desktop"
+version = "0.1.0"
+description = "Onlook desktop shell"
+authors = ["Onlook"]
+license = "Apache-2.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2.5.1", features = [] }
+
+[dependencies]
+tauri = { version = "2.11.5", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

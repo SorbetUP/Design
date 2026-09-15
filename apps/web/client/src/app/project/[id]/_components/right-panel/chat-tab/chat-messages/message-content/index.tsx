@@ -33,7 +33,7 @@ const MessageContentComponent = ({
     const renderedParts = parts.map((part, idx) => {
         if (part?.type === 'text') {
             return (
-                <Response key={part.text}>
+                <Response key={`${messageId}-text-${idx}`}>
                     {part.text}
                 </Response>
 
@@ -45,7 +45,7 @@ const MessageContentComponent = ({
                 <ToolCallDisplay
                     messageId={messageId}
                     toolPart={toolPart}
-                    key={toolPart.toolCallId}
+                    key={`${messageId}-tool-${toolPart.toolCallId}-${idx}`}
                     isStream={isLoadingThisTool}
                     applied={applied}
                 />
@@ -53,7 +53,7 @@ const MessageContentComponent = ({
         } else if (part?.type === 'reasoning') {
             const isLastPart = idx === parts.length - 1;
             return (
-                <Reasoning key={part.text} className={cn(
+                <Reasoning key={`${messageId}-reasoning-${idx}`} className={cn(
                     "m-0 items-center gap-2 text-foreground-tertiary",
                     isStream && isLastPart && "bg-gradient-to-l from-white/20 via-white/90 to-white/20 bg-[length:200%_100%] bg-clip-text text-transparent animate-shimmer filter drop-shadow-[0_0_10px_rgba(255,255,255,0.4)]"
                 )} isStreaming={isStream}>

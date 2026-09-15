@@ -294,7 +294,6 @@ export const getLayoutContext = async (
     const routerConfig = await editorEngine.activeSandbox.getRouterConfig();
 
     if (!layoutPath || !routerConfig) {
-        console.error('Could not get layout path or router config');
         return;
     }
 

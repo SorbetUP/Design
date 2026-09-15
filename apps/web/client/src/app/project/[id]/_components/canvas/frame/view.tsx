@@ -24,19 +24,58 @@ export type IFrameView = HTMLIFrameElement & {
     isLoading: () => boolean;
 } & PromisifiedPendpalChildMethods;
 
-// Creates a proxy that provides safe fallback methods for any property access
-const createSafeFallbackMethods = (): PromisifiedPendpalChildMethods => {
-    return new Proxy({} as PromisifiedPendpalChildMethods, {
-        get(_target, prop: string | symbol) {
-            if (typeof prop === 'symbol') return undefined;
+const PENPAL_METHOD_NAMES = [
+    'processDom',
+    'getElementAtLoc',
+    'getElementByDomId',
+    'setFrameId',
+    'setBranchId',
+    'getElementIndex',
+    'getComputedStyleByDomId',
+    'updateElementInstance',
+    'getFirstOnlookElement',
+    'setElementType',
+    'getElementType',
+    'getParentElement',
+    'getChildrenCount',
+    'getOffsetParent',
+    'getActionLocation',
+    'getActionElement',
+    'getInsertLocation',
+    'getRemoveAction',
+    'getTheme',
+    'setTheme',
+    'startDrag',
+    'drag',
+    'dragAbsolute',
+    'endDragAbsolute',
+    'endDrag',
+    'endAllDrag',
+    'startEditingText',
+    'editText',
+    'stopEditingText',
+    'updateStyle',
+    'insertElement',
+    'removeElement',
+    'moveElement',
+    'groupElements',
+    'ungroupElements',
+    'insertImage',
+    'removeImage',
+    'isChildTextEditable',
+    'handleBodyReady',
+    'captureScreenshot',
+    'buildLayerTree',
+] as const;
 
-            return async (..._args: any[]) => {
-                const method = String(prop);
-                if (
-                    method.startsWith('get') ||
-                    method.includes('capture') ||
-                    method.includes('build')
-                ) {
+// Creates concrete fallback methods so Object.assign keeps the methods on the
+// iframe view while the Penpal bridge is still connecting.
+const createSafeFallbackMethods = (): PromisifiedPendpalChildMethods => {
+    const methods = Object.fromEntries(
+        PENPAL_METHOD_NAMES.map((method) => [
+            method,
+            async (..._args: any[]) => {
+                if (method.startsWith('get') || method.includes('capture') || method.includes('build')) {
                     return null;
                 }
                 if (method.includes('Count')) {
@@ -46,9 +85,10 @@ const createSafeFallbackMethods = (): PromisifiedPendpalChildMethods => {
                     return false;
                 }
                 return undefined;
-            };
-        },
-    });
+            },
+        ]),
+    );
+    return methods as unknown as PromisifiedPendpalChildMethods;
 };
 
 interface FrameViewProps extends IframeHTMLAttributes<HTMLIFrameElement> {
@@ -80,6 +120,7 @@ export const FrameComponent = observer(
             const [iframeElement, setIframeElement] = useState<HTMLIFrameElement | null>(null);
             const zoomLevel = useRef(1);
             const isConnecting = useRef(false);
+            const isUnmounted = useRef(false);
             const connectionRef = useRef<ReturnType<typeof connect> | null>(null);
             const [penpalChild, setPenpalChild] = useState<PenpalChildMethods | null>(null);
             const isSelected = editorEngine.frames.isSelected(frame.id);
@@ -146,6 +187,10 @@ export const FrameComponent = observer(
                     // Race the connection promise against the timeout
                     Promise.race([connection.promise, timeoutPromise])
                         .then((child) => {
+                            if (isUnmounted.current || connectionRef.current !== connection) {
+                                connection.destroy();
+                                return;
+                            }
                             isConnecting.current = false;
                             if (!child) {
                                 console.error(
@@ -161,15 +206,27 @@ export const FrameComponent = observer(
 
                             const remote = child as unknown as PenpalChildMethods;
                             setPenpalChild(remote);
-                            remote.setFrameId(frame.id);
-                            remote.setBranchId(frame.branchId);
-                            remote.handleBodyReady();
-                            remote.processDom();
+                            void Promise.all([
+                                remote.setFrameId(frame.id),
+                                remote.setBranchId(frame.branchId),
+                                remote.handleBodyReady(),
+                                remote.processDom(),
+                            ]).catch((error) => {
+                                if (!isUnmounted.current && connectionRef.current === connection) {
+                                    console.error(
+                                        `${PENPAL_PARENT_CHANNEL} (${frame.id}) - Initial frame sync failed:`,
+                                        error,
+                                    );
+                                }
+                            });
 
                             // Notify parent of successful connection
                             onConnectionSuccess();
                         })
                         .catch((error) => {
+                            if (isUnmounted.current || connectionRef.current !== connection) {
+                                return;
+                            }
                             isConnecting.current = false;
                             console.error(
                                 `${PENPAL_PARENT_CHANNEL} (${frame.id}) - Failed to setup penpal connection:`,
@@ -192,6 +249,9 @@ export const FrameComponent = observer(
                         if (!method) throw new Error('Method not initialized');
                         return method(...args);
                     } catch (error) {
+                        if (error instanceof Error && /destroyed connection|connection.*destroyed/i.test(error.message)) {
+                            return undefined as ReturnType<T>;
+                        }
                         console.error(
                             `${PENPAL_PARENT_CHANNEL} (${frame.id}) - Method failed:`,
                             error,
@@ -299,13 +359,15 @@ export const FrameComponent = observer(
             }, [editorEngine, frame, view]);
 
             useEffect(() => {
+                isUnmounted.current = false;
                 return () => {
+                    isUnmounted.current = true;
+                    isConnecting.current = false;
                     if (connectionRef.current) {
                         connectionRef.current.destroy();
                         connectionRef.current = null;
                     }
                     setPenpalChild(null);
-                    isConnecting.current = false;
                 };
             }, []);
 

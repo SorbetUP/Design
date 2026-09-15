@@ -33,7 +33,6 @@ export const ImagePill = React.forwardRef<
                 },
             }}
             className="group relative flex flex-row items-center gap-1 justify-center border bg-background-tertiary rounded-md h-7"
-            key={context.displayName}
             ref={ref}
         >
             {/* Left side: Image/Video thumbnail */}

@@ -8,7 +8,7 @@ import { observer } from 'mobx-react-lite';
 import { AnimatePresence, motion } from 'motion/react';
 import { SettingsTabValue, type SettingTab } from './helpers';
 import { PreferencesTab } from './preferences-tab';
-import { SubscriptionTab } from './subscription-tab';
+import { OpenCodexTab } from './opencodex-tab';
 
 export const NonProjectSettingsModal = observer(() => {
     const stateManager = useStateManager();
@@ -20,9 +20,9 @@ export const NonProjectSettingsModal = observer(() => {
             component: <PreferencesTab />,
         },
         {
-            label: SettingsTabValue.SUBSCRIPTION,
-            icon: <Icons.CreditCard className="mr-2 h-4 w-4" />,
-            component: <SubscriptionTab />,
+            label: SettingsTabValue.OPENCODEX,
+            icon: <Icons.Sparkles className="mr-2 h-4 w-4" />,
+            component: <OpenCodexTab />,
         },
     ]
 

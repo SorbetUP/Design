@@ -129,6 +129,9 @@ export class EditorEngine {
                 console.error('No frame view found');
                 continue;
             }
+            if (typeof frame.view.processDom !== 'function') {
+                continue;
+            }
             await frame.view.processDom();
         }
     }

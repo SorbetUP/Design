@@ -1,6 +1,4 @@
-import { trackEvent } from '@/utils/analytics/server';
 import { isLocalAuthBypassEnabled, LOCAL_AUTH_USER } from '@/utils/local-auth';
-import { callUserWebhook } from '@/utils/n8n/webhook';
 import { authUsers, fromDbUser, userInsertSchema, users, type User } from '@onlook/db';
 import { extractNames } from '@onlook/utility';
 import type { User as SupabaseUser } from "@supabase/supabase-js";
@@ -72,10 +70,6 @@ export const userRouter = createTRPCRouter({
 
             // Pin the row to the session user — the client-supplied `input.id`
             // must never be able to create or overwrite another user's account.
-            const existingUser = await ctx.db.query.users.findFirst({
-                where: eq(users.id, authUser.id),
-            });
-
             const { firstName, lastName, displayName } = getUserName(authUser);
 
             const userData = {
@@ -97,28 +91,6 @@ export const userRouter = createTRPCRouter({
                         updatedAt: new Date(),
                     },
                 }).returning();
-
-            if (!existingUser) {
-                await trackEvent({
-                    distinctId: input.id,
-                    event: 'user_first_signup',
-                    properties: {
-                        email: userData.email,
-                        firstName: userData.firstName,
-                        lastName: userData.lastName,
-                        displayName: userData.displayName,
-                        source: 'web beta',
-                    },
-                });
-
-                await callUserWebhook({
-                    email: userData.email,
-                    firstName: userData.firstName,
-                    lastName: userData.lastName,
-                    source: 'web beta',
-                    subscribed: false,
-                });
-            }
 
             return user ?? null;
         }),

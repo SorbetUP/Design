@@ -13,10 +13,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import DomainTab from './domain';
 import { SettingsTabValue, type SettingTab } from './helpers';
 import { PreferencesTab } from './preferences-tab';
+import { OpenCodexTab } from './opencodex-tab';
 import { ProjectTab } from './project';
 import { SiteTab } from './site';
 import { PageTab } from './site/page';
-import { SubscriptionTab } from './subscription-tab';
 import { VersionsTab } from './versions';
 
 function TruncatedLabelWithTooltip({ label }: { label: string }) {
@@ -70,9 +70,9 @@ export const SettingsModalWithProjects = observer(() => {
             component: <PreferencesTab />,
         },
         {
-            label: SettingsTabValue.SUBSCRIPTION,
-            icon: <Icons.CreditCard className="mr-2 h-4 w-4" />,
-            component: <SubscriptionTab />,
+            label: SettingsTabValue.OPENCODEX,
+            icon: <Icons.Sparkles className="mr-2 h-4 w-4" />,
+            component: <OpenCodexTab />,
         },
     ];
 

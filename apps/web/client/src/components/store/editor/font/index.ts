@@ -54,7 +54,6 @@ export class FontManager {
 
             const fontConfigPath = await getFontConfigPath(this.editorEngine);
             if (!fontConfigPath) {
-                console.error('No font config path found');
                 return [];
             }
             // Scan fonts from config file

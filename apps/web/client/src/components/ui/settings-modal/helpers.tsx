@@ -6,6 +6,7 @@ export enum SettingsTabValue {
     VERSIONS = 'versions',
     ADVANCED = 'advanced',
     SITE = 'site',
+    OPENCODEX = 'opencodex',
 }
 
 export interface SettingTab {

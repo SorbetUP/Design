@@ -1,4 +1,5 @@
 import { api } from '@/trpc/client';
+import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { isAfter, subMinutes } from 'date-fns';
 import { debounce } from 'lodash';
 import { makeAutoObservable } from 'mobx';
@@ -30,6 +31,15 @@ export class ScreenshotManager {
         if (this.isCapturing) {
             return;
         }
+
+        // Local projects do not have a Firecrawl/Supabase-backed preview image.
+        // Their live preview is already available in the editor and chat uses
+        // the frame bridge directly, so avoid a guaranteed failing server call.
+        if (isLocalAuthBypassEnabled && this.editorEngine.projectId.startsWith('local-')) {
+            this.lastScreenshotAt = new Date();
+            return;
+        }
+
         this.isCapturing = true;
         try {
             // If the screenshot was captured less than 30 minutes ago, skip capturing

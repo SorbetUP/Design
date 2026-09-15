@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import ColorPanel from './color-panel';
 import FontPanel from './font-panel';
 import SystemFont from './font-panel/system-font';
+import { ReferencesPanel } from './references-panel';
 
 interface ColorSquareProps {
     color: string;
@@ -67,6 +68,10 @@ export const BrandTab = observer(() => {
         return <FontPanel />;
     }
 
+    if (editorEngine.state.brandTab === BrandTabValue.REFERENCES) {
+        return <ReferencesPanel projectId={editorEngine.projectId} />;
+    }
+
     return (
         <div className="flex flex-col h-full text-xs text-active flex-grow w-full p-0">
             {/* Brand Palette Section */}
@@ -118,6 +123,20 @@ export const BrandTab = observer(() => {
                     onClick={() => (editorEngine.state.brandTab = BrandTabValue.FONTS)}
                 >
                     Manage site fonts
+                </Button>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-border px-4 pb-6 pt-5">
+                <div>
+                    <span className="text-sm">Reference library</span>
+                    <p className="mt-1 text-[11px] text-muted-foreground">Reuse trusted projects and components in AI generations.</p>
+                </div>
+                <Button
+                    variant="ghost"
+                    className="w-full h-10 text-sm text-muted-foreground hover:text-foreground bg-background-secondary hover:bg-background-secondary/70 rounded-lg border border-white/5"
+                    onClick={() => (editorEngine.state.brandTab = BrandTabValue.REFERENCES)}
+                >
+                    Manage references
                 </Button>
             </div>
         </div>

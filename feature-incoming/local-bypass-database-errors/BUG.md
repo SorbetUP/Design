@@ -233,3 +233,44 @@
   and sending a local smoke-test message updates the conversation. No active
   browser-console errors were reported. TypeScript and `git diff --check`
   pass.
+
+## Follow-up: duplicate chat context keys
+
+- Reproduction: reload a local project after adding the same Luna preview
+  highlight more than once to a chat message.
+- Root cause: chat message parts used visible text as React keys, while sent
+  context pills also used display names/random render-time keys. Repeated
+  highlight URLs could therefore collide during reconciliation.
+- Fix: derive keys from the message id, context type, tool/text kind, and list
+  index; remove redundant keys from pill component roots.
+- Verified with Computer Use after a full reload: the local project and Luna
+  preview load, and the browser reports zero console errors. TypeScript,
+  launcher syntax, and `git diff --check` pass.
+
+## Follow-up: local screenshot capture and chat model controls
+
+- Reproduction: open a local project, wait for the debounced project preview
+  screenshot, and observe `Failed to capture screenshot` when Firecrawl is not
+  configured. The chat also offered no way to choose the OpenCodex model or
+  reflection level.
+- Root cause: local projects have a live iframe preview but no Firecrawl and
+  Supabase storage pipeline; the model provider also ignored the requested
+  model and always used `OPENCODEX_MODEL`.
+- Fix: skip the server screenshot job for `local-*` projects, keep direct
+  iframe capture available to chat, pass a validated model and reasoning
+  effort through the chat request, and persist both controls in local storage.
+- [x] Client TypeScript validation passes.
+- [x] Computer Use confirms the model and reflection selectors render, change,
+  persist after reload, and produce zero browser-console errors.
+- [x] The automatic screenshot debounce completes without a screenshot error.
+
+## Follow-up: iframe bridge reload race
+
+- Reproduction: reload the local editor while the preview iframe is reconnecting
+  and wait for a DOM mutation.
+- Root cause: the fallback Penpal proxy had no enumerable methods, so copying it
+  onto the iframe produced a view where `processDom` was undefined.
+- Fix: install concrete fallback methods during bridge initialization and guard
+  the layer refresh against an incomplete view.
+- [x] Client TypeScript validation passes.
+- [x] Full reload and the delayed screenshot capture report zero console errors.

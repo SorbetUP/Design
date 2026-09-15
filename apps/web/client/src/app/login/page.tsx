@@ -13,13 +13,17 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { DevLoginButton, LoginButton } from '../_components/login-button';
+import { passwordLogin } from './actions';
 
 export default function LoginPage() {
     const router = useRouter();
     const isDev = process.env.NODE_ENV === 'development';
     const t = useTranslations();
     const backgroundUrl = useGetBackground('login');
-    const returnUrl = useSearchParams().get(LocalForageKeys.RETURN_URL);
+    const searchParams = useSearchParams();
+    const returnUrl = searchParams.get(LocalForageKeys.RETURN_URL);
+    const desktopMode = searchParams.get('desktop') === '1';
+    const desktopError = searchParams.get('error');
 
     useEffect(() => {
         if (env.NEXT_PUBLIC_ONLOOK_LOCAL_AUTH_BYPASS) {
@@ -60,6 +64,38 @@ export default function LoginPage() {
                             providerName="Google"
                         />
                     </div>
+                    {desktopMode && (
+                        <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                            <div>
+                                <p className="text-sm font-medium text-white">Sign in with your account</p>
+                                <p className="mt-1 text-small text-foreground-onlook">Your password is sent only to this server.</p>
+                            </div>
+                            {desktopError && <p className="text-small text-red-300">The email or password could not be verified.</p>}
+                            <form action={passwordLogin} className="space-y-2">
+                                <input
+                                    name="email"
+                                    type="email"
+                                    required
+                                    defaultValue={searchParams.get('email') ?? ''}
+                                    placeholder="you@company.com"
+                                    autoComplete="username"
+                                    className="h-10 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-violet-400/60"
+                                />
+                                <input
+                                    name="password"
+                                    type="password"
+                                    required
+                                    placeholder="Password"
+                                    autoComplete="current-password"
+                                    className="h-10 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-violet-400/60"
+                                />
+                                <input type="hidden" name="returnUrl" value={returnUrl ?? Routes.PROJECTS} />
+                                <button type="submit" className="h-10 w-full rounded-lg bg-violet-500 px-3 text-sm font-semibold text-white transition hover:bg-violet-400">
+                                    Continue
+                                </button>
+                            </form>
+                        </div>
+                    )}
                     {isDev && <DevLoginButton returnUrl={returnUrl} />}
                     <p className="text-small text-foreground-onlook">
                         {t(transKeys.welcome.terms.agreement)}{' '}

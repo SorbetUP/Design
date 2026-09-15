@@ -277,8 +277,6 @@ export const getFontConfigPath = async (editorEngine: EditorEngine): Promise<str
         }
         return fontConfigPath;
     } else {
-        console.error('Could not get router config');
         return null;
     }
 }
-

@@ -3,10 +3,18 @@
 import { useEditorEngine } from '@/components/store/editor';
 import { isLocalAuthBypassEnabled } from '@/utils/local-auth-client';
 import { saveLocalChatMessages } from '@/utils/local-chat-storage';
+import { getReferenceContext } from '@/utils/reference-library';
 import { handleToolCall } from '@/components/tools';
 import { api } from '@/trpc/client';
 import { useChat as useAiChat } from '@ai-sdk/react';
-import { ChatType, type ChatMessage, type GitMessageCheckpoint, type MessageContext, type QueuedMessage } from '@onlook/models';
+import {
+    ChatType,
+    type ChatMessage,
+    type ChatModelPreferences,
+    type GitMessageCheckpoint,
+    type MessageContext,
+    type QueuedMessage,
+} from '@onlook/models';
 import { jsonClone } from '@onlook/utility';
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls, type FinishReason } from 'ai';
 import { usePostHog } from 'posthog-js/react';
@@ -33,9 +41,10 @@ interface UseChatProps {
     conversationId: string;
     projectId: string;
     initialMessages: ChatMessage[];
+    preferences: ChatModelPreferences;
 }
 
-export function useChat({ conversationId, projectId, initialMessages }: UseChatProps) {
+export function useChat({ conversationId, projectId, initialMessages, preferences }: UseChatProps) {
     const editorEngine = useEditorEngine();
     const posthog = usePostHog();
 
@@ -54,6 +63,10 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
                 body: {
                     conversationId,
                     projectId,
+                    model: preferences.model,
+                    reasoningEffort: preferences.reasoningEffort,
+                    opencodexBaseUrl: preferences.opencodexBaseUrl,
+                    referenceContext: getReferenceContext(projectId),
                 },
             }),
             onToolCall: async (toolCall) => {
@@ -105,6 +118,10 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
                     chatType: type,
                     conversationId,
                     context: messageContext,
+                    model: preferences.model,
+                    reasoningEffort: preferences.reasoningEffort,
+                    opencodexBaseUrl: preferences.opencodexBaseUrl,
+                    referenceContext: getReferenceContext(projectId),
                 },
             });
             void editorEngine.chat.conversation.generateTitle(content);
@@ -116,6 +133,7 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
             setMessages,
             regenerate,
             conversationId,
+            preferences,
         ],
     );
 
@@ -179,6 +197,10 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
                 body: {
                     chatType,
                     conversationId,
+                    model: preferences.model,
+                    reasoningEffort: preferences.reasoningEffort,
+                    opencodexBaseUrl: preferences.opencodexBaseUrl,
+                    referenceContext: getReferenceContext(projectId),
                 },
             });
 
@@ -189,6 +211,7 @@ export function useChat({ conversationId, projectId, initialMessages }: UseChatP
             regenerate,
             conversationId,
             setMessages,
+            preferences,
         ],
     );
 

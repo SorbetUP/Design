@@ -3,7 +3,12 @@ import { getCurrentSession, isLocalAuthBypassEnabled } from '@/utils/local-auth'
 import { trackEvent } from '@/utils/analytics/server';
 import { createRootAgentStream } from '@onlook/ai';
 import { toDbMessage } from '@onlook/db';
-import { ChatType, type ChatMessage, type ChatMetadata } from '@onlook/models';
+import {
+    ChatType,
+    ReasoningEffort,
+    type ChatMessage,
+    type ChatMetadata,
+} from '@onlook/models';
 import { type NextRequest } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import { checkMessageLimit, decrementUsage, errorHandler, getSupabaseUser, incrementUsage } from './helpers';
@@ -58,12 +63,22 @@ export async function POST(req: NextRequest) {
 
 export const streamResponse = async (req: NextRequest, userId: string) => {
     const body = await req.json();
-    const { messages, chatType, conversationId, projectId } = body as {
+    const { messages, chatType, conversationId, projectId, model, reasoningEffort, opencodexBaseUrl, referenceContext } = body as {
         messages: ChatMessage[],
         chatType: ChatType,
         conversationId: string,
         projectId: string,
+        model?: string,
+        reasoningEffort?: string,
+        opencodexBaseUrl?: string,
+        referenceContext?: string,
     };
+    const selectedModel = typeof model === 'string' && model.trim().length > 0 && model.length <= 240
+        ? model.trim()
+        : undefined;
+    const selectedReasoningEffort = Object.values(ReasoningEffort).includes(reasoningEffort as ReasoningEffort)
+        ? reasoningEffort as ReasoningEffort
+        : undefined;
     // Updating the usage record and rate limit is done here to avoid
     // abuse in the case where a single user sends many concurrent requests.
     // If the call below fails, the user will not be penalized.
@@ -86,6 +101,10 @@ export const streamResponse = async (req: NextRequest, userId: string) => {
             userId,
             traceId,
             messages,
+            model: selectedModel,
+            reasoningEffort: selectedReasoningEffort,
+            baseUrl: typeof opencodexBaseUrl === 'string' ? opencodexBaseUrl : undefined,
+            referenceContext: typeof referenceContext === 'string' ? referenceContext.slice(0, 50000) : undefined,
         });
         return stream.toUIMessageStreamResponse<ChatMessage>(
             {
