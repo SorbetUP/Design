@@ -1,0 +1,46 @@
+import { params } from '@nanostores/i18n'
+
+import { i18n } from '#vue/i18n/create'
+
+export const filesMessageDefaults = {
+  importLabel: 'Import',
+  importHTMLCSS: 'Import HTML/CSS',
+  importHTMLCSSDescription: 'Paste HTML plus optional CSS or compiled Tailwind CSS.',
+  importFailed: 'Import failed. Check the HTML and CSS, then try again.',
+  importReplacesDocument: 'Import replaces the current document.',
+  importing: 'Importing…',
+  importToCanvas: 'Import to canvas',
+  newTab: 'New tab',
+  closeTab: params('Close {name}'),
+  clipboardImageUnavailableWeb:
+    'Pasted design includes 1 image that cannot be loaded in the web app. Use the desktop app to include it.',
+  clipboardImagesUnavailableWeb: params(
+    'Pasted design includes {count} images that cannot be loaded in the web app. Use the desktop app to include them.'
+  ),
+  clipboardImageFetchFailed:
+    'Failed to fetch 1 image from Figma. Check that the source file is accessible and try again.',
+  clipboardImagesFetchFailed: params(
+    'Failed to fetch {count} images from Figma. Check that the source file is accessible and try again.'
+  ),
+  recentFiles: 'Recent files',
+  recentFilesDescription: 'Continue working on a design or start a new one.',
+  noRecentFiles: 'No recent files yet',
+  noRecentFilesDescription: 'Files you open in the desktop app will appear here.',
+  searchFiles: 'Search files…',
+  searchRecentAndStorageFiles: 'Search recent and storage files…',
+  newDesign: 'New design',
+  createProject: 'Create',
+  allProjects: 'All projects',
+  allProjectsDescription: 'Everything you have opened or saved in your workspace.',
+  noProjects: 'No projects found yet.',
+  projectActions: 'Project actions',
+  openProject: 'Open project',
+  removeFromRecents: 'Remove from recents',
+  localProject: 'Local project',
+  storageProject: 'Storage project',
+  workspaceProject: 'Workspace project',
+  noMatchingFiles: params('No files match “{query}”.'),
+  saveAsPrompt: 'Save as:'
+} as const
+
+export const filesMessages = i18n('files', filesMessageDefaults)
